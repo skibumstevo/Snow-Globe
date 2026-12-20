@@ -1,5 +1,6 @@
 #if os(macOS)
 import Combine
+import CoreVideo
 import XCTest
 @testable import SnowGlobe
 
@@ -141,6 +142,54 @@ final class DesktopGlassCaptureTests: XCTestCase {
         watch.cancel()
         XCTAssertEqual(fresh.state, .off)
         XCTAssertNil(fresh.pendingRetryDelay)
+    }
+
+    /// A frame as the stream would hand it over.
+    @MainActor
+    private func store(into capture: DesktopGlassCapture) {
+        var pixels: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &pixels)
+        capture.backdrop.store(pixels!)
+    }
+
+    /// Paused, the capture keeps its last frame for a while, so a globe that
+    /// soon wakes still has the desktop behind its glass, and then lets go of
+    /// it. Looking again while paused does not push that moment out.
+    @MainActor
+    func testAPausedCaptureLetsGoOfItsFrameAfterAWhile() async throws {
+        let capture = DesktopGlassCapture()
+        capture.pausedFrameLifetime = 1.2
+        store(into: capture)
+        capture.pause()
+        XCTAssertEqual(capture.state, .paused)
+        XCTAssertNotNil(capture.backdrop.snapshot(), "The frame was let go at once")
+
+        try await Task.sleep(for: .seconds(0.6))
+        capture.pause()   // a second look while paused
+        XCTAssertNotNil(capture.backdrop.snapshot(), "The frame was let go too soon")
+        try await Task.sleep(for: .seconds(1.1))   // at 1.7 s; pushed out, the time would be 1.8 s
+        XCTAssertEqual(capture.state, .paused)
+        XCTAssertNil(capture.backdrop.snapshot(), "The paused capture still holds its frame, or a second look put the moment off")
+    }
+
+    /// Leaving the pause cancels the letting go: it does not fire later on the
+    /// frame of a new pause before that pause's own time is up.
+    @MainActor
+    func testLeavingThePauseCancelsTheLettingGo() async throws {
+        let capture = DesktopGlassCapture()
+        capture.pausedFrameLifetime = 1.2
+        store(into: capture)
+        capture.pause()
+        try await Task.sleep(for: .seconds(0.8))
+        capture.update(window: nil, active: false)   // nothing wanted: the pause ends
+        XCTAssertEqual(capture.state, .off)
+        store(into: capture)
+        capture.pause()
+
+        try await Task.sleep(for: .seconds(0.8))   // at 1.6 s: past the first pause's time, before the second's
+        XCTAssertNotNil(capture.backdrop.snapshot(), "The first pause's letting go fired on the second pause's frame")
+        try await Task.sleep(for: .seconds(0.8))   // at 2.4 s
+        XCTAssertNil(capture.backdrop.snapshot(), "The second pause did not let go of its frame")
     }
 }
 #endif

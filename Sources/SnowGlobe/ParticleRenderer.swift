@@ -1245,7 +1245,8 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
               !flurries.isRunning(at: simulationTime),
               // A live desktop backdrop does not prevent a rest: the desktop
               // capture stops while the globe rests (GlassBackdrop.isDrawn) and
-              // the last image stays behind the glass until it wakes.
+              // lets go of its last image soon after; the resting globe keeps
+              // the picture it last drew.
               near(dark, targetDark), near(disc, targetDisc),
               near(density, min(2, max(Self.minimumDensity, targetDensity))),
               near(particleSize, min(20, max(0.5, targetSize))),

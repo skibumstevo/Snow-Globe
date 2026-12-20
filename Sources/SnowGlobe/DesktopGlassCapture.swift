@@ -8,7 +8,8 @@ import CoreMedia
 ///
 /// Streams the display under the globe's window through ScreenCaptureKit, leaving the globe's own
 /// window out so it never refracts itself, and hands each complete frame to `backdrop`. It captures
-/// no audio, keeps only the latest frame, saves nothing and sends nothing. It needs Screen Recording
+/// no audio, saves nothing and sends nothing. It keeps only the latest frame, and lets go of that
+/// frame ten seconds after the capture pauses. It needs Screen Recording
 /// access; without it `state` is `.permissionNeeded` and the globe keeps particle refraction and
 /// ordinary transparency.
 ///
@@ -26,7 +27,9 @@ public final class DesktopGlassCapture: ObservableObject {
     /// - starting: a capture stream is being set up; live once the first frame arrives.
     /// - live: frames are arriving.
     /// - paused: wanted, but every globe showing the backdrop is paused or
-    ///   resting; the stream is stopped and the last image kept until one draws.
+    ///   resting; the stream is stopped. The last image stays behind the glass
+    ///   for ten seconds, then the backdrop is cleared; a globe that
+    ///   draws after that shows the desktop unbent until the first new frame.
     /// - failed: the stream stopped or could not start. It retries by itself
     ///   after a bounded back-off (2, 4, 8, 16, 32 s, then every 60 s) and at
     ///   once when the Mac or its screens wake or the session becomes active;
@@ -51,12 +54,18 @@ public final class DesktopGlassCapture: ObservableObject {
     private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
     private nonisolated(unsafe) var workspaceObservers: [NSObjectProtocol] = []
     private nonisolated(unsafe) var retryTask: Task<Void, Never>?
+    private nonisolated(unsafe) var releaseTask: Task<Void, Never>?
     /// Failures in a row since refraction was last live; sets the back-off.
     private(set) var consecutiveFailures = 0
     /// For tests: the delay before the scheduled retry, if one is pending.
     private(set) var pendingRetryDelay: Double?
     /// For tests: how many times the capture looked again at where its window is.
     private(set) var refreshCount = 0
+
+    /// Seconds the last frame stays in memory after the capture pauses. Long enough that a globe
+    /// which rests and soon wakes again still has the desktop behind its glass; short enough that
+    /// no picture of the screen stays in memory while the globe stays still. Tests shorten it.
+    var pausedFrameLifetime: Double = 10
 
     /// Seconds to wait before retrying after `failures` failures in a row.
     nonisolated static func retryDelay(afterFailures failures: Int) -> Double {
@@ -123,6 +132,7 @@ public final class DesktopGlassCapture: ObservableObject {
         observers.forEach(NotificationCenter.default.removeObserver)
         workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         retryTask?.cancel()
+        releaseTask?.cancel()
         startTask?.cancel()
         firstFrameTimeout?.cancel()
         sink?.invalidate()
@@ -164,7 +174,27 @@ public final class DesktopGlassCapture: ObservableObject {
             ?? "this app"
     }
 
-    private func setState(_ next: State) { if state != next { state = next } }
+    /// Leaving the pause in any way cancels the letting go of its frame.
+    private func setState(_ next: State) {
+        if next != .paused { releaseTask?.cancel(); releaseTask = nil }
+        if state != next { state = next }
+    }
+
+    /// No globe would see new frames: stop the stream and keep the last image for
+    /// `pausedFrameLifetime`, counted from the moment the capture pauses. Looking
+    /// again while paused does not push that moment out.
+    func pause() {
+        guard state != .paused else { return }
+        stop(keepImage: true)
+        setState(.paused)
+        let lifetime = pausedFrameLifetime
+        releaseTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(lifetime)) } catch { return }
+            guard !Task.isCancelled, let self, self.state == .paused else { return }
+            self.releaseTask = nil
+            self.backdrop.clear()
+        }
+    }
 
     fileprivate func firstFrameArrived(generation token: Int) {
         guard token == generation else { return }
@@ -215,10 +245,10 @@ public final class DesktopGlassCapture: ObservableObject {
         guard CGPreflightScreenCaptureAccess() else {
             stop(); setState(.permissionNeeded); return
         }
-        // Nobody would see new frames: stop the stream, keep the last image.
+        // Nobody would see new frames: stop the stream; the last image stays a while.
         guard backdrop.isDrawn else {
             if case .failed = state { return }   // the retry schedule continues
-            stop(keepImage: true); setState(.paused); return
+            pause(); return
         }
         if state == .paused { setState(.off) }
         let id = number.uint32Value
