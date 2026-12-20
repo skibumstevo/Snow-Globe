@@ -1,3 +1,4 @@
+import Sparkle
 import SwiftUI
 
 @main
@@ -41,13 +42,22 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// The screen saver as the controls, the menu and the question at start
     /// all see it.
     private lazy var screenSaver = ScreenSaverControlModel(look: tuningAtLaunch.screenSaver)
+    /// Looks for updates of the app; nil in a copy that does not take them
+    /// (see UpdateSettings).
+    private var updater: SPUStandardUpdaterController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchOptions.current.report()
+        // Sparkle keeps its own schedule: it asks at the second start whether
+        // to check automatically and checks only as the answer allows.
+        if UpdateSettings.takesUpdates(info: Bundle.main.infoDictionary) {
+            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        }
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu()
         applicationMenu.addItem(withTitle: "About Snow Globe", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if let checkForUpdates = checkForUpdatesItem() { applicationMenu.addItem(checkForUpdates) }
         applicationMenu.addItem(.separator())
         applicationMenu.addItem(withTitle: "Hide Snow Globe", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         applicationMenu.addItem(.separator())
@@ -143,8 +153,19 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
             menu.addItem(withTitle: "Update Screen Saver…", action: #selector(askToUpdateScreenSaver),
                          keyEquivalent: "").target = self
         }
+        if let checkForUpdates = checkForUpdatesItem() { menu.addItem(checkForUpdates) }
         menu.addItem(withTitle: "Reset Settings…", action: #selector(resetSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Snow Globe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    /// "Check for Updates…" for either menu, or nil when this copy has no
+    /// updater. The updater enables the line only while it can check.
+    private func checkForUpdatesItem() -> NSMenuItem? {
+        guard let updater else { return nil }
+        let item = NSMenuItem(title: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                              keyEquivalent: "")
+        item.target = updater
+        return item
     }
 
     @objc private func showControls() { showWindow() }
