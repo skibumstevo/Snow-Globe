@@ -14,10 +14,9 @@
 #     build/SourcePackages once scripts/build.sh has run;
 #   - the private update key. generate_appcast reads it from the login
 #     keychain, from the item "Private key for signing Sparkle updates" that
-#     Sparkle's generate_keys made, and macOS asks for the keychain's
-#     password before it lets a program other than generate_keys read it,
-#     unless that was allowed always before. Further options are passed on
-#     to generate_appcast, so "--ed-key-file FILE" signs with a key kept in a
+#     Sparkle's generate_keys made, and macOS may ask whether
+#     generate_appcast may use it. Further options are passed on to
+#     generate_appcast, so "--ed-key-file FILE" signs with a key kept in a
 #     file instead.
 #
 # generate_appcast is run in build/update-feed/, which holds only this
