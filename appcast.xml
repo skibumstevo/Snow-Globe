@@ -1,0 +1,27 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Snow Globe</title>
+        <sparkle:bundleIdentifier>com.skibumstevo.SnowGlobe</sparkle:bundleIdentifier>
+        <item>
+            <title>1.2.0</title>
+            <pubDate>Sat, 19 Dec 2026 20:33:34 -0800</pubDate>
+            <link>https://github.com/skibumstevo/Snow-Globe</link>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[The first release of this fork of Scott Ryder's Snow Globe.
+
+- **A floating globe on the desktop** that follows Claude Code: a small blue bead for each session at work, amber when one needs you, mint when one has finished.
+- **A screen saver** that shows what the globe shows.
+- **Signs that need no color:** switch on Differentiate without color in the controls.
+- **Updates:** Check for Updates… in the snowflake menu. Snow Globe asks before it ever looks by itself, and installs nothing without you.
+]]></description>
+            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.2.0/Snow-Globe-1.2.0.dmg" length="7669172" type="application/octet-stream" sparkle:edSignature="pUWpY1IINFggRxGOU6t1rLe5TnSryFF5tZagwWQYdRdbZh2ooj966PgNmMmJp0bHujBxjOF7T+V8dau38dxiAg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: ZkQGvTCNjq0Rl37xEK2wxpOMRwSBuGnY9YeoxZn+dtf94Gyk2hixYdSwzsY9GDubIihBrg4PnYKR4l+OtaY5DA==
+length: 1787
+-->
