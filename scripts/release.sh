@@ -6,8 +6,9 @@
 # (check-release.sh), and add the release to the list of updates
 # (update-feed.sh). Every program inside the app carries the Developer ID, a
 # secure timestamp and the hardened runtime. The image is
-# build/Snow Globe.dmg; update-feed.sh leaves a copy of it at
-# build/Snow-Globe-VERSION.dmg, the file to attach to the GitHub release.
+# build/Snow Globe.dmg; update-feed.sh leaves two copies of it,
+# build/Snow-Globe-VERSION.dmg and build/Snow-Globe.dmg, the files to attach
+# to the GitHub release.
 #
 #   ./scripts/release.sh PROFILE MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION=N
 #

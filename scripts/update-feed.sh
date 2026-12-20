@@ -30,11 +30,15 @@
 # address; the list names the app's bundle identifier; the image's signature
 # and the list's own hold under the public key inside the image's app
 # (SUPublicEDKey); the build is higher than every earlier one; every earlier
-# item is still there, unchanged. Only if nothing is wrong does the result
-# replace appcast.xml, in the working tree, where it is not committed, and
-# the image is left at build/Snow-Globe-VERSION.dmg, the file to attach to
-# the GitHub release VERSION. On a fault the script exits 1 and appcast.xml
-# stays as it was. It uploads nothing.
+# item is still there, unchanged. The image is then left at
+# build/Snow-Globe-VERSION.dmg, and the same bytes at build/Snow-Globe.dmg;
+# the last check is that the two are the same. Both are attached to the
+# GitHub release VERSION: the list of updates downloads the first, whose
+# address names the version, and the project's page links to the second,
+# whose name never changes, at .../releases/latest/download/Snow-Globe.dmg.
+# Only if nothing is wrong does the result replace appcast.xml, in the
+# working tree, where it is not committed. On a fault the script exits 1 and
+# appcast.xml stays as it was. It uploads nothing.
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir"
@@ -154,6 +158,18 @@ if ! "$project_dir/build/update-feed-check" "$folder/appcast.xml" "$earlier" "$f
 fi
 
 mv -f "$folder/$name.dmg" "$project_dir/build/$name.dmg"
+# The same image under the name that never changes, which the newest
+# release's permanent address downloads.
+cp "$project_dir/build/$name.dmg" "$project_dir/build/Snow-Globe.dmg"
+if cmp -s "$project_dir/build/$name.dmg" "$project_dir/build/Snow-Globe.dmg"; then
+  echo "ok: build/Snow-Globe.dmg is the same bytes as build/$name.dmg"
+else
+  echo "FAULT: build/Snow-Globe.dmg is not the same bytes as build/$name.dmg"
+  echo "update-feed: the two images differ; appcast.xml is unchanged." >&2
+  exit 1
+fi
 cp "$folder/appcast.xml" "$feed"
 echo "Updated appcast.xml with $version ($build); it is changed in the working tree, not committed."
-echo "Attach build/$name.dmg to the GitHub release $version before the commit with appcast.xml is pushed."
+echo "Attach build/$name.dmg and build/Snow-Globe.dmg, the same image, to the GitHub release $version"
+echo "before the commit with appcast.xml is pushed: the list of updates downloads the first, and the"
+echo "project's page links to the second, whose name stays the same from release to release."
