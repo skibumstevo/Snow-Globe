@@ -1,14 +1,18 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
 
-<h1 align="center">Snow Globe</h1>
+<!-- GitHub allows no styles here: the empty paragraph and the line break give the rule under the title room. -->
+<h1 align="center">Snow Globe<p></p></h1>
 
-<p align="center"><b>A snow globe on your Mac's desktop that shows what Claude Code is doing.</b><br>
+<br>
+
+<p align="center"><b>A sphere on your Mac's desktop that shows what Claude Code is doing.</b><br>
 One glance tells you whether your sessions are working, waiting for you, or done.</p>
 
 <p align="center"><img src="docs/images/hero.png" width="880" alt="The globe floating over a window on a desktop: a blue bead for a session at work, an amber particle for one that needs you, a mint one for one that has finished."></p>
 
-<p align="center"><b><a href="https://github.com/skibumstevo/Snow-Globe/releases/latest/download/Snow-Globe.dmg">Download Snow Globe for Mac</a></b><br>
-macOS 14 or later · Apple silicon and Intel · free and open source · signed and notarized</p>
+<p align="center"><a href="https://github.com/skibumstevo/Snow-Globe/releases/latest/download/Snow-Globe.dmg"><img src="docs/images/download.svg" width="520" alt="Download Snow Globe for Mac"></a></p>
+
+<p align="center">macOS 14 or later · Apple silicon and Intel · free and open source · signed and notarized</p>
 
 <p align="center"><sub>A fork of <a href="https://github.com/Tessera-Technology/Snow-Globe">Snow Globe by Scott Ryder</a>, who made the globe and its library.</sub></p>
 
