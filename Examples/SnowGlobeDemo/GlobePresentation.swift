@@ -17,6 +17,10 @@ struct GlobeSurface: NSViewRepresentable {
     /// the panel is on screen, placed and sized, with the controls resized
     /// beside it.
     var floated: () -> Void = {}
+    /// Where the floating panel's center goes, given its side, the first time
+    /// it is shown if it has no place remembered; nil places it beside the
+    /// controls window.
+    var firstPanelCenter: (CGFloat) -> NSPoint? = { _ in nil }
 
     /// The smallest floating size, for the slider, scroll and pinch, and the
     /// remembered size (the library allows down to 64).
@@ -93,6 +97,7 @@ struct GlobeSurface: NSViewRepresentable {
         coordinator.sizeLink.hostChanged(panelSize)
         coordinator.panelResized = panelResized
         coordinator.floated = floated
+        coordinator.firstPanelCenter = firstPanelCenter
         // Reparent and resize after SwiftUI has finished its current layout.
         DispatchQueue.main.async { [weak coordinator, weak view] in
             guard let coordinator, let view else { return }
@@ -114,6 +119,7 @@ struct GlobeSurface: NSViewRepresentable {
         var sizeLink: PanelSizeLink
         var panelResized: (Double) -> Void = { _ in }
         var floated: () -> Void = {}
+        var firstPanelCenter: (CGFloat) -> NSPoint? = { _ in nil }
         weak var capture: DesktopGlassCapture?
         private var presentedFloating = false
         private var embeddedWindowFrame: NSRect?
@@ -136,7 +142,11 @@ struct GlobeSurface: NSViewRepresentable {
                 floating.desktopRefraction = glassEffect > 0.0001
                 if !presentedFloating {
                     embeddedWindowFrame = controls.frame
-                    floating.show(host, beside: controls)
+                    if let center = firstPanelCenter(floating.window.frame.width) {
+                        floating.show(host, centeredAt: center)
+                    } else {
+                        floating.show(host, beside: controls)
+                    }
                     resizeControls(controls, floating: true)
                     floated()
                 }

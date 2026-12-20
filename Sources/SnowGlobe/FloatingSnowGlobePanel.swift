@@ -169,9 +169,24 @@ public final class FloatingSnowGlobePanel {
 
     /// Place `content` in the panel and bring the panel on screen. The first
     /// time, the panel takes its saved frame if there is one, otherwise it sits
-    /// beside `controls` (or centered on the main screen).
+    /// to the right of `controls`, or without them, to the right of the main
+    /// screen's middle.
     public func show(_ content: NSView, beside controls: NSWindow? = nil) {
         if !restoredFrame && !window.isVisible { placeInitially(beside: controls) }
+        bringOnScreen(content)
+    }
+
+    /// Place `content` in the panel and bring the panel on screen. The first
+    /// time, the panel takes its saved frame if there is one, otherwise its
+    /// center is at `center`, as near as the visible frame of the screen that
+    /// holds that point allows (of the nearest screen, if none holds it).
+    /// Later showings leave the panel where it is, as `show(_:beside:)` does.
+    public func show(_ content: NSView, centeredAt center: NSPoint) {
+        if !restoredFrame && !window.isVisible { placeInitially(centeredAt: center) }
+        bringOnScreen(content)
+    }
+
+    private func bringOnScreen(_ content: NSView) {
         place(content)
         // Explicitly false: AppKit otherwise lets events through where a
         // non-opaque window is fully clear.
@@ -218,6 +233,32 @@ public final class FloatingSnowGlobePanel {
     /// The first showing: the saved frame and home if there are any, otherwise
     /// a place beside `controls`.
     func placeInitially(beside controls: NSWindow?) {
+        if restoreSavedPlace() { return }
+        let visible = controls.flatMap(environment.visibleFrame) ?? environment.mainVisibleFrame()
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let side = window.frame.width
+        let anchor = controls?.frame ?? NSRect(x: visible.midX - 320, y: visible.midY, width: 0, height: 0)
+        // To the right of the controls when there is room.
+        let origin = NSPoint(x: min(visible.maxX - side, max(visible.minX, anchor.minX + 640)),
+                             y: min(visible.maxY - side, max(visible.minY, anchor.midY - side/2)))
+        placeFirst(NSRect(origin: origin, size: NSSize(width: side, height: side)))
+    }
+
+    /// The first showing: the saved frame and home if there are any, otherwise
+    /// centered on `center`, moved the least distance that keeps the panel
+    /// inside the visible frame of the screen that holds `center`.
+    func placeInitially(centeredAt center: NSPoint) {
+        if restoreSavedPlace() { return }
+        let side = window.frame.width
+        let visible = GlobeHome(center: center, side: side).screen(among: screens)?.visibleFrame
+            ?? environment.mainVisibleFrame()
+        let square = GlobeHome.square(around: center, side: side)
+        placeFirst(visible.map { GlobeHome.place(square, inside: $0) } ?? square)
+    }
+
+    /// Takes the saved frame and home, if a frame is saved; returns whether
+    /// it did. Either way the panel has had its first placement.
+    private func restoreSavedPlace() -> Bool {
         restoredFrame = true
         if let name = options.frameAutosaveName, window.setFrameUsingName(name) {
             // AppKit may have pushed the restored frame inside the visible
@@ -233,17 +274,15 @@ public final class FloatingSnowGlobePanel {
             saveHome()
             // Keep the saved position but the configured size.
             resize(to: options.size)
-            return
+            return true
         }
-        let visible = controls.flatMap(environment.visibleFrame) ?? environment.mainVisibleFrame()
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let side = window.frame.width
-        let anchor = controls?.frame ?? NSRect(x: visible.midX - 320, y: visible.midY, width: 0, height: 0)
-        // To the right of the controls when there is room.
-        let origin = NSPoint(x: min(visible.maxX - side, max(visible.minX, anchor.minX + 640)),
-                             y: min(visible.maxY - side, max(visible.minY, anchor.midY - side/2)))
-        window.setFrameOrigin(origin)
-        home = GlobeHome(frame: NSRect(origin: origin, size: NSSize(width: side, height: side)))
+        return false
+    }
+
+    /// With nothing saved: the panel stands at `frame`, which is its home.
+    private func placeFirst(_ frame: NSRect) {
+        window.setFrameOrigin(frame.origin)
+        home = GlobeHome(frame: frame)
         beforeCenter = nil
         saveHome()
     }

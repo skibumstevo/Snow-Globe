@@ -2,8 +2,9 @@
 // Globe does, what it follows right now, where everything else is and what
 // it reads; how to move and size the globe; and what the globe shows, with
 // two switches, Differentiate without color and Open at login. It opens by
-// itself beside the floating globe at a first launch, at the page it was on
-// after a quit while it was open, and from the snowflake's menu at any time.
+// itself at a first launch, in the middle of the screen with the floating
+// globe to its right; after a quit while it was open, at the page it was on,
+// beside the globe; and from the snowflake's menu at any time.
 
 import SnowGlobe
 import SwiftUI
@@ -48,6 +49,15 @@ enum Welcome {
             if right + size.width <= visible.maxX { return inside(visible, x: right, middleY: globe.frame.midY) }
         }
         return inside(mainVisibleFrame, x: mainVisibleFrame.midX - size.width / 2, middleY: mainVisibleFrame.midY)
+    }
+
+    /// Where the floating globe's center goes at a first launch, a globe of
+    /// `side` with no place of its own remembered: to the right of a welcome
+    /// centered in `visible`, `gap` between them, their middles level. The
+    /// welcome then opened beside the globe (`frame(size:beside:mainVisibleFrame:)`)
+    /// is centered in `visible` wherever the globe has room there.
+    static func firstGlobeCenter(side: CGFloat, in visible: NSRect) -> NSPoint {
+        NSPoint(x: visible.midX + width / 2 + gap + side / 2, y: visible.midY)
     }
 
     /// The welcome's window `frame` made `height` high (as the pages change),
@@ -400,13 +410,13 @@ private struct WhatItShows: View {
                     }
                 }
             }
-            .padding(.top, 14)
+            .padding(.top, 18)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// `kind`'s row: its name, its switch at the right end of the line, its
-    /// words under them.
+    /// `kind`'s row: its name with its words under it, and its switch at the
+    /// right end, beside both.
     private func switchRow(_ kind: WelcomeSwitch) -> some View {
         OptionRow(name: kind.name, look: look) {
             OptionLine(text: kind.words, look: look)
@@ -419,8 +429,9 @@ private struct WhatItShows: View {
     }
 }
 
-/// A row of page 3: the name with the control at the right end of its
-/// line, and under them, across the row's whole width, what it does.
+/// A row of page 3: the name with what it does under it, one block, and the
+/// control at the right end, centered on the block's height, so that it is
+/// plainly the block's.
 private struct OptionRow<Below: View, Control: View>: View {
     let name: String
     let look: WelcomeLook
@@ -428,13 +439,13 @@ private struct OptionRow<Below: View, Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(look.foreground)
-                Spacer(minLength: 0)
-                control
+                below
             }
-            below
+            Spacer(minLength: 0)
+            control
         }
     }
 }

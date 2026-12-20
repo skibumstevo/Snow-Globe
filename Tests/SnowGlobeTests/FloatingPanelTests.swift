@@ -340,6 +340,60 @@ final class FloatingPanelTests: XCTestCase {
         XCTAssertEqual(fixture.panel.window.frame, first, "Not back at the place of its first showing")
     }
 
+    /// Given a place for its first showing, with nothing saved, the globe is
+    /// centered there, and that is its home: saved, grown from and shrunk
+    /// back to, and gone back to after a double-click out to the center.
+    func testWithNothingSavedTheFirstShowingIsCenteredWhereTheHostAsks() {
+        let name = autosaveName()
+        let fixture = PanelFixture(size: 300, name: name, defaults: store, placed: false, closedAfter: self)
+        fixture.panel.placeInitially(centeredAt: NSPoint(x: 1500, y: 700))
+        let first = NSRect(x: 1350, y: 550, width: 300, height: 300)
+        XCTAssertEqual(fixture.panel.window.frame, first)
+        XCTAssertEqual(savedPlace(name), GlobeSavedPlace(home: GlobeHome(frame: first), wayBack: nil))
+        fixture.panel.options.size = 600
+        XCTAssertEqual(fixture.panel.window.frame, NSRect(x: 1200, y: 400, width: 600, height: 600))
+        fixture.panel.options.size = 300
+        XCTAssertEqual(fixture.panel.window.frame, first, "Not back at the place of its first showing")
+        fixture.doubleClick()
+        XCTAssertEqual(fixture.panel.window.frame, Self.centered)
+        fixture.doubleClick()
+        XCTAssertEqual(fixture.panel.window.frame, first, "The double-click did not come back to the first place")
+    }
+
+    /// A first place that would reach past the visible frame is moved the
+    /// least distance that keeps the globe inside it, on the screen that
+    /// holds the point asked for; that is its home.
+    func testAFirstPlacePastTheEdgeIsKeptInsideTheVisibleFrame() {
+        let left = GlobeScreen(frame: NSRect(x: -1280, y: 0, width: 1280, height: 800),
+                               visibleFrame: NSRect(x: -1280, y: 0, width: 1280, height: 770))
+        let fixture = PanelFixture(size: 300, screens: [PanelFixture.screen, left], placed: false, closedAfter: self)
+        fixture.panel.placeInitially(centeredAt: NSPoint(x: 2500, y: 1400))
+        let first = NSRect(x: 2260, y: 1110, width: 300, height: 300)
+        XCTAssertEqual(fixture.panel.window.frame, first)
+        fixture.panel.options.size = 600
+        fixture.panel.options.size = 300
+        XCTAssertEqual(fixture.panel.window.frame, first)
+
+        let other = PanelFixture(size: 300, screens: [PanelFixture.screen, left], placed: false, closedAfter: self)
+        other.panel.placeInitially(centeredAt: NSPoint(x: -100, y: 790))
+        XCTAssertEqual(other.panel.window.frame, NSRect(x: -300, y: 470, width: 300, height: 300),
+                       "Not kept inside the visible frame of the screen that holds the point")
+    }
+
+    /// A saved place wins over the place the host asks for at the first showing.
+    func testASavedPlaceWinsOverTheFirstPlaceAsked() {
+        let name = autosaveName()
+        let first = PanelFixture(size: 160, name: name, defaults: store, closedAfter: nil)
+        first.drag(to: Self.corner.origin)
+        first.panel.window.saveFrame(usingName: name)
+        first.panel.close()
+
+        let next = PanelFixture(size: 160, name: name, defaults: store, placed: false, closedAfter: self)
+        next.panel.placeInitially(centeredAt: Self.middle)
+        XCTAssertEqual(next.panel.window.frame, Self.corner, "The first place asked moved a globe that had a place")
+        XCTAssertEqual(savedPlace(name), GlobeSavedPlace(home: GlobeHome(frame: Self.corner), wayBack: nil))
+    }
+
     /// Where a drag drops the globe is where it grows from and shrinks back to.
     func testADragThatMovesTheGlobeSetsItsHome() {
         let fixture = PanelFixture(size: 300, closedAfter: self)

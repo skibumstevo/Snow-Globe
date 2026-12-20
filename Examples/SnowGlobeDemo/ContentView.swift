@@ -15,15 +15,20 @@ struct ContentView: View {
     @ObservedObject var screenSaver: ScreenSaverControlModel
     /// Called each time the globe has floated onto the screen.
     let globeFloated: () -> Void
+    /// Where the floating globe's center goes the first time it floats, if it
+    /// has no place remembered (GlobeSurface.firstPanelCenter).
+    let firstGlobeCenter: (CGFloat) -> NSPoint?
 
     init(model: DemoModel, tuning: DemoTuning, desktopGlass: DesktopGlassCapture, login: OpenAtLogin,
-         screenSaver: ScreenSaverControlModel, globeFloated: @escaping () -> Void) {
+         screenSaver: ScreenSaverControlModel, globeFloated: @escaping () -> Void,
+         firstGlobeCenter: @escaping (CGFloat) -> NSPoint? = { _ in nil }) {
         self.model = model
         _tuning = State(initialValue: tuning)
         self.desktopGlass = desktopGlass
         self.login = login
         self.screenSaver = screenSaver
         self.globeFloated = globeFloated
+        self.firstGlobeCenter = firstGlobeCenter
     }
 
     // What the globe shows, as the model has it.
@@ -105,7 +110,8 @@ struct ContentView: View {
                                                    isPaused: model.isWatched),
                              isFloating: tuning.floating,
                              glassEffect: tuning.glassEffect,capture: desktopGlass, panelSize: tuning.globeSize,
-                             panelResized: { tuning.globeSize = $0 }, floated: globeFloated)
+                             panelResized: { tuning.globeSize = $0 }, floated: globeFloated,
+                             firstPanelCenter: firstGlobeCenter)
                     .frame(maxWidth: .infinity, maxHeight: tuning.floating ? 0 : .infinity)
                     .frame(height: tuning.floating ? 0 : nil)
                     .accessibilityLabel("Animated particle snow globe")

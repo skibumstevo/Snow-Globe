@@ -8,10 +8,10 @@ enum SnowGlobeApp {
     @MainActor static func main() {
         if LaunchOptions.current.has("--reset-settings") { resetSettingsAtLaunch() }
         // Before anything reads the settings.
-        DemoSettings.beginFirstLaunch()
+        let isFirstLaunch = DemoSettings.beginFirstLaunch()
         let application = NSApplication.shared
         application.setActivationPolicy(.regular)
-        let delegate = SnowGlobeWindowController()
+        let delegate = SnowGlobeWindowController(isFirstLaunch: isFirstLaunch)
         application.delegate = delegate
         withExtendedLifetime(delegate) { application.run() }
     }
@@ -46,6 +46,8 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// page is remembered: at a first launch, and after a quit while it was
     /// open.
     private var welcomeWaitsForTheGlobe = true
+    /// Whether this start is a first launch (DemoSettings.beginFirstLaunch).
+    private let isFirstLaunch: Bool
     private let model = DemoModel()
     /// The app's one desktop capture, for the controls and the floating
     /// globe, and its one Open at login, shared by the controls and the
@@ -68,6 +70,11 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// them.
     private var updateSession = UpdateSession() {
         didSet { if updateSession.sign != oldValue.sign { showUpdateSign() } }
+    }
+
+    init(isFirstLaunch: Bool) {
+        self.isFirstLaunch = isFirstLaunch
+        super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -302,7 +309,8 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         if window == nil {
             let content = NSHostingController(rootView: ContentView(
                 model: model, tuning: tuningAtLaunch, desktopGlass: desktopGlass, login: login, screenSaver: screenSaver,
-                globeFloated: { [weak self] in self?.globeIsOnScreen() }))
+                globeFloated: { [weak self] in self?.globeIsOnScreen() },
+                firstGlobeCenter: { [weak self] in self?.firstGlobeCenter(side: $0) }))
             // Window sizes are managed explicitly when the globe detaches.
             // Avoid an asynchronous SwiftUI size proposal overriding restoration.
             content.sizingOptions = [.minSize]
@@ -323,6 +331,16 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
             window.center()
             self.window = window
         }
+    }
+
+    /// Where a floating globe of `side` first stands if it has no place
+    /// remembered: at a first launch that starts with the globe floating, so
+    /// that the welcome opened beside it stands in the middle of the main
+    /// screen, the globe to its right. Nil at any other start, or without a
+    /// main screen.
+    private func firstGlobeCenter(side: CGFloat) -> NSPoint? {
+        guard isFirstLaunch && tuningAtLaunch.floating, let screen = NSScreen.main else { return nil }
+        return Welcome.firstGlobeCenter(side: side, in: screen.visibleFrame)
     }
 
     /// The globe is on screen, floating or in the controls. The first time,

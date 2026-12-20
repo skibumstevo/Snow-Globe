@@ -113,6 +113,42 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(centered, NSRect(x: 272, y: 0, width: 480, height: 560))
     }
 
+    /// At a first launch the panel itself places a globe of 300 points where
+    /// `firstGlobeCenter` asks, and the welcome then opens beside it. On
+    /// screens of 1512 by 982 and 1280 by 800 points the welcome stands in
+    /// the middle of the visible frame and the globe to its right, 24 points
+    /// between them, their middles level. On one of 1024 by 768 the globe
+    /// would reach past the right edge: the panel keeps it at that edge, and
+    /// the welcome stands to its left, as near the middle as that leaves.
+    /// (AppKit puts a window's origin on whole points, so on a visible frame
+    /// of odd height the middles are half a point below the frame's.)
+    func testAtAFirstLaunchTheWelcomeIsInTheMiddleAndTheGlobeToItsRight() {
+        let screens: [(screen: NSRect, visible: NSRect, globe: NSRect, welcome: NSRect)] = [
+            (NSRect(x: 0, y: 0, width: 1512, height: 982), visible,
+             NSRect(x: 1020, y: 324, width: 300, height: 300), NSRect(x: 516, y: 142.5, width: 480, height: 663)),
+            (NSRect(x: 0, y: 0, width: 1280, height: 800), NSRect(x: 0, y: 0, width: 1280, height: 776),
+             NSRect(x: 904, y: 238, width: 300, height: 300), NSRect(x: 400, y: 56.5, width: 480, height: 663)),
+            (NSRect(x: 0, y: 0, width: 1024, height: 768), NSRect(x: 0, y: 0, width: 1024, height: 744),
+             NSRect(x: 724, y: 222, width: 300, height: 300), NSRect(x: 220, y: 40.5, width: 480, height: 663)),
+        ]
+        for (screen, visible, expectedGlobe, expectedWelcome) in screens {
+            let fixture = PanelFixture(size: 300, screens: [GlobeScreen(frame: screen, visibleFrame: visible)],
+                                       placed: false, closedAfter: self)
+            fixture.panel.placeInitially(centeredAt: Welcome.firstGlobeCenter(side: fixture.panel.window.frame.width, in: visible))
+            let globe = fixture.panel.window.frame
+            let welcome = Welcome.frame(size: card, beside: (globe, visible), mainVisibleFrame: visible)
+            XCTAssertEqual(globe, expectedGlobe, "\(screen.size)")
+            XCTAssertEqual(welcome, expectedWelcome, "\(screen.size)")
+            XCTAssertEqual(globe.minX - welcome.maxX, Welcome.gap, "\(screen.size)")
+            XCTAssertEqual(globe.midY, welcome.midY, "\(screen.size)")
+            XCTAssertTrue(visible.contains(globe) && visible.contains(welcome), "\(screen.size)")
+            if screen.width > 1024 {
+                XCTAssertEqual(welcome.midX, visible.midX, "\(screen.size)")
+                XCTAssertEqual(welcome.midY, visible.midY, accuracy: 0.5, "\(screen.size)")
+            }
+        }
+    }
+
     /// As the pages change height its window follows, its top edge kept,
     /// no taller than the visible frame and moved up to stay inside it.
     func testTheWindowFollowsTheWelcomesHeight() {
