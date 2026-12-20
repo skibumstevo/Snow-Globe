@@ -6,7 +6,14 @@
 #   ./scripts/check-release.sh "build/Snow Globe.dmg"
 #
 # It looks at any disk image. Each check prints one line, "ok: ..." or
-# "FAULT: ...". The last check, scripts/check-saver.sh, loads the screen saver
+# "FAULT: ...". Besides the app and the screen saver, every other program
+# inside the app (Sparkle's framework and its helpers, found by walking the
+# bundle) must be signed by a Developer ID Application certificate of the
+# app's team, with a secure timestamp and the hardened runtime, and carry no
+# entitlement that needs a provisioning profile. The app must not carry the
+# exception to library validation that only a copy signed ad hoc gets, and
+# Sparkle's license and the update settings inside it must be the
+# repository's. The last check, scripts/check-saver.sh, loads the screen saver
 # and so runs code from the image; it is run only on an image of the
 # releaser's own: one in which nothing else was found wrong, and whose app and
 # screen saver are signed with the Developer ID Application certificate of a
@@ -214,6 +221,74 @@ elif [ -n "$image_team" ]; then
   ok "the app, the screen saver and the image carry the same team identifier ($app_team)"
 else
   ok "the app and the screen saver carry the same team identifier ($app_team); the image has none to compare"
+fi
+
+# Every other program inside the app, found by walking the bundle: Sparkle's
+# framework and its helpers, and anything a newer Sparkle brings. Each must be
+# signed as the app is, or the notary service refuses the app, or macOS
+# refuses the helper on another Mac and no update can be installed. An
+# entitlement that only a provisioning profile can grant, such as the
+# com.apple.application-identifier that Sparkle's Autoupdate is shipped with,
+# may get the program killed when it starts, as a release has no profile.
+app_program="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null || true)"
+saver_program="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$saver/Contents/Info.plist" 2>/dev/null || true)"
+while IFS= read -r -d '' file; do
+  [[ "$(file -b "$file")" == Mach-O* ]] || continue
+  if [ "$file" = "$app/Contents/MacOS/$app_program" ] || [ "$file" = "$saver/Contents/MacOS/$saver_program" ]; then
+    continue
+  fi
+  # A bundle's program stands for the bundle, whose signature it carries.
+  what="${file#"$app/"}"
+  what="${what%/Contents/MacOS/*}"
+  sig="$(signature "$file")"
+  who="$(signer "$sig")"
+  wrong=()
+  if [[ "$who" != "Developer ID Application:"* ]]; then
+    if grep -q '^Signature=adhoc' <<<"$sig"; then wrong+=("is signed ad hoc"); else wrong+=("is signed by ${who:-an unknown certificate}"); fi
+  fi
+  if [ "$(team "$sig")" != "$app_team" ]; then wrong+=("carries the team identifier $(team "$sig"), the app $app_team"); fi
+  if ! grep -q '^Timestamp=' <<<"$sig"; then wrong+=("has no secure timestamp"); fi
+  if ! grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<<"$sig"; then wrong+=("does not have the hardened runtime"); fi
+  restricted="$(codesign -d --entitlements - --xml "$file" 2>/dev/null \
+    | grep -Eo '<key>(com\.apple\.application-identifier|com\.apple\.developer\.[^<]*|keychain-access-groups)</key>' \
+    | sed -e 's/<key>//' -e 's#</key>##' | tr '\n' ' ' || true)"
+  if [ -n "$restricted" ]; then wrong+=("carries entitlements that need a provisioning profile: ${restricted% }"); fi
+  if [ "${#wrong[@]}" -eq 0 ]; then
+    ok "$what is signed by $who, team $app_team, with a secure timestamp and the hardened runtime"
+  else
+    fault "$what $(printf '%s; ' "${wrong[@]}" | sed 's/; $//')"
+  fi
+done < <(find "$app" -type f -print0 | LC_ALL=C sort -z)
+
+# Signed with a team, the app needs no exception to library validation: the
+# framework it loads carries the same team. Only a copy signed ad hoc gets one
+# (Config/AdHoc.entitlements).
+if codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.cs.disable-library-validation'; then
+  fault "the app carries com.apple.security.cs.disable-library-validation, which is meant only for a copy signed ad hoc"
+else
+  ok "the app does not carry com.apple.security.cs.disable-library-validation"
+fi
+
+if cmp -s "$app/Contents/Resources/LICENSE-Sparkle" "$project_dir/LICENSE-Sparkle"; then
+  ok "Sparkle's license inside the app is the repository's (LICENSE-Sparkle)"
+else
+  fault "Sparkle's license inside the app is missing or is not the repository's (LICENSE-Sparkle)"
+fi
+
+# The update settings: each key of the repository's settings file, with its
+# value, must be in the app's Info.plist.
+settings="$project_dir/Examples/SnowGlobeDemo/Info.plist"
+settings_wrong=()
+for key in $(plutil -convert xml1 -o - "$settings" | sed -n 's#^[[:space:]]*<key>\(.*\)</key>$#\1#p'); do
+  want="$(plutil -extract "$key" xml1 -o - "$settings" 2>/dev/null || true)"
+  have="$(plutil -extract "$key" xml1 -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+  if [ -z "$have" ]; then settings_wrong+=("$key is missing")
+  elif [ "$have" != "$want" ]; then settings_wrong+=("$key is $(plutil -extract "$key" raw -o - "$app/Contents/Info.plist" 2>/dev/null || echo 'of another type')"); fi
+done
+if [ "${#settings_wrong[@]}" -eq 0 ]; then
+  ok "the update settings in the app's Info.plist are the repository's (Examples/SnowGlobeDemo/Info.plist)"
+else
+  fault "the update settings in the app's Info.plist are not the repository's (Examples/SnowGlobeDemo/Info.plist): $(printf '%s; ' "${settings_wrong[@]}" | sed 's/; $//')"
 fi
 
 check_ticket "the app" "$app"
