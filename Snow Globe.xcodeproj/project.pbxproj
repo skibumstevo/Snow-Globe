@@ -154,6 +154,7 @@
 		C1A0DE00000000000000B006 /* CloudPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudPresentationTests.swift; sourceTree = "<group>"; };
 		C1A0DE00000000000000B007 /* Snow Globe.saver */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Snow Globe.saver"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A0DE00000000000000B0D3 /* DemoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoModel.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000C004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -246,6 +247,7 @@
 				C1A0DE00000000000000B002 /* ScreenSaverInstaller.swift */,
 				C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */,
 				C1A0DE00000000000000B10E /* SmallFile.swift */,
+				C1A0DE00000000000000C004 /* Info.plist */,
 			);
 			name = SnowGlobeDemo;
 			path = Examples/SnowGlobeDemo;
@@ -522,6 +524,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Examples/SnowGlobeDemo/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Snow Globe";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -638,6 +641,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Examples/SnowGlobeDemo/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Snow Globe";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = (
