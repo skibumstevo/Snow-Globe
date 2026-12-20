@@ -17,7 +17,7 @@ import CoreMedia
 /// the floating globe is shown, moves to another window, or is hidden. Window moves, window resizes
 /// and display changes are followed automatically. Asking for access is the app's decision: `enable()` asks and
 /// opens System Settings, and is meant for an explicit control; nothing else here prompts.
-/// See Privacy in the README.
+/// See docs/privacy.md.
 @MainActor
 public final class DesktopGlassCapture: ObservableObject {
     /// Where desktop refraction stands.

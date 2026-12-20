@@ -100,7 +100,7 @@ final class GlobeMirrorPublisher: NSObject {
     ///
     /// Any program of this user can post `watching` and is answered alike.
     /// Answering only the system's screen saver helpers would make the app
-    /// depend on recognizing them (see Privacy in the README).
+    /// depend on recognizing them (see docs/privacy.md).
     @objc private func watched(_ notification: Notification) {
         watchedUntil = now() + timeout
         if napExemption == nil {

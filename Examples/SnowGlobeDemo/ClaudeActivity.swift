@@ -6,7 +6,7 @@
 // notes, from file-system events, which transcripts under ~/.claude/projects
 // are being written, and from their paths which are sub-agents', without
 // opening them. It writes nothing under ~/.claude and sends nothing off this
-// Mac. See Privacy in the README.
+// Mac. See docs/privacy.md.
 //
 // These files are Claude's own and may change without notice: every read
 // tolerates what it does not expect, and the summary line says what the

@@ -14,7 +14,7 @@
 //
 // It reads one file, the look the app saved (ScreenSaverSettings), writes
 // nothing, does not read Claude, and shows what the app tells it
-// (GlobeMirror). See Privacy in the README.
+// (GlobeMirror). See docs/privacy.md.
 
 import ScreenSaver
 

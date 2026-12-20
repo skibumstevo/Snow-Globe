@@ -20,8 +20,8 @@
 // of its own version: a screen saver that cannot read the app's messages
 // shows the calm cloud, never particles it would draw wrongly.
 //
-// What is sent, and which programs can receive it or ask for it: see Privacy
-// in the README. Compiled into the app, the screen saver and the tests.
+// What is sent, and which programs can receive it or ask for it: see
+// docs/privacy.md. Compiled into the app, the screen saver and the tests.
 
 import Foundation
 import os

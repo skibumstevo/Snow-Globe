@@ -108,7 +108,7 @@ final class CloudStage: NSView {
         super.init(frame: frame)
         Self.stages.add(self)
         // The dependable sign that a session is over. Any program of this
-        // user can post these names too (see Privacy in the README).
+        // user can post these names too (see docs/privacy.md).
         let notices = Self.notices
         for name in GlobeMirror.sessionEndNotices {
             observers.append((notices, notices.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
