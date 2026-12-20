@@ -229,17 +229,6 @@ struct ScreenSaverInstaller {
 }
 
 extension ScreenSaverInstaller.Status {
-    /// A few words for the controls' one-line summary.
-    var summary: String {
-        switch self {
-        case .unavailable: return "Not in this build"
-        case .notInstalled: return "Not installed"
-        case .installed: return "Installed"
-        case .otherBuild: return "Installed from another build"
-        case .blocked: return "Blocked by another item"
-        }
-    }
-
     /// A sentence for the screen saver's own panel.
     var detail: String {
         switch self {
@@ -251,20 +240,47 @@ extension ScreenSaverInstaller.Status {
         }
     }
 
-    /// The title of the button beside the summary, which opens the screen
-    /// saver's panel. A copy from another build says so there, where it is
-    /// seen without opening the panel: the app and the screen saver work
-    /// together (GlobeMirror) and should be of one build.
-    var action: String {
-        switch self {
-        case .installed: return "Options…"
-        case .otherBuild: return "Update…"
-        case .unavailable, .notInstalled, .blocked: return "Set Up…"
-        }
-    }
-
     /// A Snow Globe screen saver is in place (this build's or another's).
     var isInstalled: Bool { self == .installed || self == .otherBuild }
+}
+
+/// What the controls' Screen saver line shows: a first button that is also
+/// the status, Options… at the right, which opens the panel, and a line under
+/// them when there is something to say.
+struct ScreenSaverLine: Equatable {
+    /// Install, Update or Installed.
+    var title: String
+    /// While enabled it is drawn as the prominent button.
+    var isEnabled: Bool
+    /// Options… opens the panel, which has something to show only while a
+    /// screen saver is installed. While it is disabled the panel is closed.
+    var optionsEnabled: Bool
+    /// The line under the row, if any.
+    var note: Note?
+
+    enum Note: Equatable {
+        /// What went wrong the last time something was tried, in red.
+        case problem(String)
+        /// Why Install cannot be pressed.
+        case reason(String)
+    }
+
+    init(status: ScreenSaverInstaller.Status, problem: String?) {
+        switch status {
+        case .notInstalled: (title, isEnabled) = ("Install", true)
+        case .otherBuild: (title, isEnabled) = ("Update", true)
+        case .installed: (title, isEnabled) = ("Installed", false)
+        case .blocked, .unavailable: (title, isEnabled) = ("Install", false)
+        }
+        optionsEnabled = status.isInstalled
+        if let problem {
+            note = .problem(problem)
+        } else if status == .blocked || status == .unavailable {
+            note = .reason(status.detail)
+        } else {
+            note = nil
+        }
+    }
 }
 
 /// The question the app asks when it starts with a screen saver of another
@@ -324,6 +340,16 @@ final class ScreenSaverControlModel: ObservableObject {
             problem = "Could not install the screen saver: \(error.localizedDescription)"
         }
         refresh()
+    }
+
+    /// The line's first button: installs, or updates a copy of another
+    /// build. Returns whether the panel should open now, which it does after
+    /// an install from nothing that succeeded: it then shows the size and
+    /// where to switch the screen saver on.
+    func installFromTheLine(look: ScreenSaverSettings) -> Bool {
+        let before = status
+        install(look: look)
+        return before == .notInstalled && status == .installed
     }
 
     /// Move the installed copy to the Trash.

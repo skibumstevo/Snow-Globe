@@ -1392,7 +1392,6 @@ final class ScreenSaverTests: XCTestCase {
         let file = scratch.appendingPathComponent("Support/ScreenSaver.json")
         let controls = ScreenSaverControlModel(installer: installer, lookFile: file)
         XCTAssertEqual(controls.status, .notInstalled)
-        XCTAssertEqual(controls.status.summary, "Not installed")
         var look = ScreenSaverSettings()
         look.scale = 1.3
         controls.install(look: look)
@@ -1412,16 +1411,66 @@ final class ScreenSaverTests: XCTestCase {
         XCTAssertNotNil(controls.problem)
         XCTAssertEqual(program(of: installer.installed), "program of theirs")
         for status in [ScreenSaverInstaller.Status.unavailable, .notInstalled, .installed, .otherBuild, .blocked] {
-            XCTAssertFalse(status.summary.isEmpty)
             XCTAssertFalse(status.detail.isEmpty)
         }
-        // The button beside the summary says when the installed copy is not
-        // this build's: the app and the screen saver work together.
-        XCTAssertEqual(ScreenSaverInstaller.Status.notInstalled.action, "Set Up…")
-        XCTAssertEqual(ScreenSaverInstaller.Status.installed.action, "Options…")
-        XCTAssertEqual(ScreenSaverInstaller.Status.otherBuild.action, "Update…")
-        XCTAssertEqual(ScreenSaverInstaller.Status.blocked.action, "Set Up…")
-        XCTAssertEqual(ScreenSaverInstaller.Status.unavailable.action, "Set Up…")
+    }
+
+    // MARK: The controls' line
+
+    /// The first button is the status too; Options… opens the panel only
+    /// while something is installed; the line under them says why a grayed
+    /// Install cannot be pressed.
+    func testWhatTheLineShowsForEachStatus() {
+        typealias Line = ScreenSaverLine
+        func line(_ title: String, enabled: Bool, options: Bool, note: Line.Note? = nil) -> Line {
+            var line = Line(status: .notInstalled, problem: nil)
+            line.title = title
+            line.isEnabled = enabled
+            line.optionsEnabled = options
+            line.note = note
+            return line
+        }
+        XCTAssertEqual(Line(status: .notInstalled, problem: nil), line("Install", enabled: true, options: false))
+        XCTAssertEqual(Line(status: .otherBuild, problem: nil), line("Update", enabled: true, options: true))
+        XCTAssertEqual(Line(status: .installed, problem: nil), line("Installed", enabled: false, options: true))
+        XCTAssertEqual(Line(status: .blocked, problem: nil),
+                       line("Install", enabled: false, options: false, note: .reason(ScreenSaverInstaller.Status.blocked.detail)))
+        XCTAssertEqual(Line(status: .unavailable, problem: nil),
+                       line("Install", enabled: false, options: false,
+                            note: .reason(ScreenSaverInstaller.Status.unavailable.detail)))
+        // A problem is said in place of the reason.
+        XCTAssertEqual(Line(status: .blocked, problem: "Could not install").note, .problem("Could not install"))
+        XCTAssertEqual(Line(status: .installed, problem: "Could not remove").note, .problem("Could not remove"))
+    }
+
+    /// Install and Update both install. The panel opens after an install
+    /// from nothing that succeeded, not after an update or a failure; after
+    /// Remove, Options… is disabled, which closes the panel.
+    func testTheLinesButtonInstallsAndOpensThePanelAfterAFirstInstall() throws {
+        let (installer, _) = try installer(bundledProgram: "a newer copy")
+        let controls = ScreenSaverControlModel(installer: installer, lookFile: scratch.appendingPathComponent("look.json"))
+        XCTAssertTrue(controls.installFromTheLine(look: ScreenSaverSettings()))
+        XCTAssertEqual(controls.status, .installed)
+        XCTAssertEqual(hostsEnded, 1)
+
+        try files.removeItem(at: installer.installed)
+        try makeSaver(at: installer.installed, program: "an older copy")
+        controls.refresh()
+        XCTAssertEqual(controls.status, .otherBuild)
+        XCTAssertFalse(controls.installFromTheLine(look: ScreenSaverSettings()), "The panel opened after an update")
+        XCTAssertEqual(controls.status, .installed)
+        XCTAssertEqual(program(of: installer.installed), "program of a newer copy")
+        XCTAssertEqual(hostsEnded, 2)
+
+        controls.remove()
+        XCTAssertEqual(controls.status, .notInstalled)
+        XCTAssertFalse(ScreenSaverLine(status: controls.status, problem: controls.problem).optionsEnabled)
+
+        try makeSaver(at: installer.installed, principalClass: "SomeoneElsesView", program: "theirs")
+        controls.refresh()
+        XCTAssertFalse(controls.installFromTheLine(look: ScreenSaverSettings()), "The panel opened after a failure")
+        XCTAssertEqual(controls.status, .blocked)
+        XCTAssertNotNil(controls.problem)
     }
 
     func testTheAppAsksAtStartWhenAScreenSaverOfAnotherBuildIsInstalled() {

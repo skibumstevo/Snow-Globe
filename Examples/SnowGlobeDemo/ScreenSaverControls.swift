@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One line in the controls; installing, the size and the explanation
-/// are in its panel.
+/// One line in the controls: a button that installs the screen saver and
+/// says whether it is installed, and Options…, which opens its panel.
 struct ScreenSaverControls: View {
     @ObservedObject var screenSaver: ScreenSaverControlModel
     @Binding var screenSaverScale: Double
@@ -11,26 +11,62 @@ struct ScreenSaverControls: View {
     let secondary: Color
     @State private var showingScreenSaver = false
 
+    private static let installHelp = "Snow Globe as a screen saver: the snow alone, filling the screen, with no glass and no edge."
+    private static let updateHelp = "Replace the installed copy with the one inside this app."
+
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Screen saver").font(.system(size: 11, weight: .medium)).foregroundStyle(secondary)
-            Text(screenSaver.status.summary).font(.system(size: 11)).foregroundStyle(foreground.opacity(0.8))
-                .lineLimit(1)
-                .accessibilityLabel("Screen saver status")
-                .accessibilityValue(screenSaver.status.summary)
-            Spacer()
-            Button(screenSaver.status.action) {
-                screenSaver.refresh()
-                showingScreenSaver = true
+        let line = ScreenSaverLine(status: screenSaver.status, problem: screenSaver.problem)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 14) {
+                Text("Screen saver").font(.system(size: 11, weight: .medium)).foregroundStyle(secondary)
+                    .accessibilityHidden(true)
+                installButton(line)
+                Spacer()
+                Button("Options…") {
+                    screenSaver.refresh()
+                    showingScreenSaver = true
+                }
+                .controlSize(.small)
+                .disabled(!line.optionsEnabled)
+                .help("The screen saver's size, where to choose it, and Remove.")
+                .accessibilityLabel("Screen saver options")
+                .popover(isPresented: $showingScreenSaver, arrowEdge: .trailing) { screenSaverPanel }
             }
-            .controlSize(.small)
-            .help("Snow Globe as a screen saver: the snow alone, filling the screen, with no glass and no edge.")
-            .popover(isPresented: $showingScreenSaver, arrowEdge: .trailing) { screenSaverPanel }
+            switch line.note {
+            case .problem(let problem):
+                Text(problem).font(.system(size: 11)).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .reason(let reason):
+                Text(reason).font(.system(size: 11)).foregroundStyle(secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case nil:
+                EmptyView()
+            }
+        }
+        .onChange(of: line.optionsEnabled) { _, enabled in
+            if !enabled { showingScreenSaver = false }
         }
     }
 
-    /// Install, update or remove the screen saver that travels inside the
-    /// app, set its size, and where to switch it on.
+    /// Install, Update or Installed; VoiceOver hears the label first, so
+    /// that "Installed" is not heard alone.
+    @ViewBuilder private func installButton(_ line: ScreenSaverLine) -> some View {
+        let button = Button(line.title) {
+            if screenSaver.installFromTheLine(look: look) { showingScreenSaver = true }
+        }
+        .controlSize(.small)
+        .disabled(!line.isEnabled)
+        .help(screenSaver.status == .otherBuild ? Self.updateHelp : Self.installHelp)
+        .accessibilityLabel("Screen saver, \(line.title)")
+        if line.isEnabled {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button
+        }
+    }
+
+    /// The installed screen saver: Remove, its size, and where to switch it
+    /// on. Installing and updating are on the line.
     private var screenSaverPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Snow Globe as a screen saver").font(.headline)
@@ -42,21 +78,9 @@ struct ScreenSaverControls: View {
                 Text(screenSaver.status.detail).font(.system(size: 12))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                switch screenSaver.status {
-                case .notInstalled:
-                    Button("Install") { screenSaver.install(look: look) }
-                        .buttonStyle(.borderedProminent)
-                case .otherBuild:
-                    Button("Update") { screenSaver.install(look: look) }
-                        .buttonStyle(.borderedProminent)
-                        .help("Replace the installed copy with the one inside this app.")
+                if screenSaver.status.isInstalled {
                     Button("Remove") { screenSaver.remove() }
                         .help("Move the installed screen saver to the Trash.")
-                case .installed:
-                    Button("Remove") { screenSaver.remove() }
-                        .help("Move the installed screen saver to the Trash.")
-                case .blocked, .unavailable:
-                    EmptyView()
                 }
             }
             if let problem = screenSaver.problem {

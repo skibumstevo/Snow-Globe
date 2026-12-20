@@ -61,15 +61,19 @@ The [Privacy](privacy.md) page says exactly what this reads.
 
 The app carries `Snow Globe.saver`: the snow alone, filling the screen, with no glass and no edge. It shows what the app's globe shows: the same effort, the same particles and beads in the same colors, and while the app follows Claude the same white snow with the same flecks of color when something has just happened. Its snow never settles, because settled snow with no glass would leave a black screen; it shows a calm cloud instead. While the app is not running it shows the same calm cloud.
 
-The **Screen saver** line in the controls says whether it is installed. Its button reads **Set Up…**, **Options…** when it is installed, or **Update…** when the installed copy comes from another build. The button opens a panel:
+The **Screen saver** line in the controls has two buttons. The first says whether it is installed:
 
-- **Install** copies the screen saver to `~/Library/Screen Savers`.
-- **Update** replaces a copy from another build. The app and the screen saver talk to each other, so they should be of one build.
-- **Remove** moves the installed copy to the Trash.
+- **Install** copies the screen saver to `~/Library/Screen Savers`, then opens the screen saver's options.
+- **Update**, when the installed copy comes from another build, replaces it. The app and the screen saver talk to each other, so they should be of one build.
+- **Installed**, grayed out, when this build's copy is installed.
+
+Install is grayed out too when something else is in the way or the app carries no screen saver; a line under it says which. **Options…**, at the right, opens a panel while a screen saver is installed, and is grayed out while none is:
+
+- **Remove** moves the installed copy to the Trash, and closes the panel.
 - **Size** runs from 100% (the whole cloud fits the screen's height) to 300%; the default is 170%.
 - **Open System Settings** opens the place where you choose it: System Settings › Wallpaper › Screen Saver… on macOS 26 and later, System Settings › Screen Saver before that. The app does not choose the screen saver for you and changes no system setting.
 
-Replacing the app leaves an installed screen saver as it was. So when the app starts and finds one from another build, it asks once whether to update it: **Update Screen Saver** does what Update in the panel does, and **Later** is remembered until the next build of the app, which asks again. Where no screen saver is installed it asks nothing. The update is offered at any time as well: by **Update Screen Saver…** in the app's menu, there while the installed copy comes from another build, and by the controls' Screen saver line.
+Replacing the app leaves an installed screen saver as it was. So when the app starts and finds one from another build, it asks once whether to update it: **Update Screen Saver** does what Update on the Screen saver line does, and **Later** is remembered until the next build of the app, which asks again. Where no screen saver is installed it asks nothing. The update is offered at any time as well: by **Update Screen Saver…** in the app's menu, there while the installed copy comes from another build, and by the controls' Screen saver line.
 
 The installer touches one item only, `Snow Globe.saver` in that folder, and only if it is a Snow Globe screen saver and a real folder. Anything else with that name, or a link, is left alone. After installing, updating or removing, the app ends this user's screen saver helper processes (`legacyScreenSaver`), so the next start loads the new copy. A preview showing at that moment goes blank until it is shown again. If System Settings was open, quit and reopen it to see the new entry.
 
