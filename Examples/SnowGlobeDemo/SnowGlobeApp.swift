@@ -46,10 +46,12 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// Looks for updates of the app; nil in a copy that does not take them
     /// (see UpdateSettings).
     private var updater: SPUStandardUpdaterController?
-    /// The update that Sparkle found by itself and has not shown yet, with
-    /// the menu line, the dot and the notification that stand for it.
-    private var updateSign = UpdateSign() {
-        didSet { if updateSign != oldValue { showUpdateSign() } }
+    /// Whether Sparkle has an update open, and the update that it found by
+    /// itself and has not shown yet, with the menu line, the dot and the
+    /// notification that stand for it. Only a change of the sign redraws
+    /// them.
+    private var updateSession = UpdateSession() {
+        didSet { if updateSession.sign != oldValue.sign { showUpdateSign() } }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -129,7 +131,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
     private func makeStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = updateSign.statusImage
+        item.button?.image = updateSession.sign.statusImage
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -141,7 +143,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// saver's while it is of another build.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if let title = updateSign.menuTitle, let updater {
+        if let title = updateSession.sign.menuTitle, let updater {
             // Brings Sparkle's window with the waiting update to the front.
             let update = menu.addItem(withTitle: title, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
                                       keyEquivalent: "")
@@ -188,9 +190,9 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// The menu line, the dot and the notification follow the update that
     /// waits.
     private func showUpdateSign() {
-        statusItem?.button?.image = updateSign.statusImage
+        statusItem?.button?.image = updateSession.sign.statusImage
         removeUpdateNotification()
-        if updateSign.isWaiting { postUpdateNotification(for: updateSign) }
+        if updateSession.sign.isWaiting { postUpdateNotification(for: updateSession.sign) }
     }
 
     /// Takes the notification away, shown or still to be shown.
@@ -210,19 +212,19 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     private func postUpdateNotification(for sign: UpdateSign) {
         guard let body = sign.notificationBody else { return }
         DispatchQueue.main.async {
-            guard self.updateSign == sign else { return }
+            guard self.updateSession.sign == sign else { return }
             let center = UNUserNotificationCenter.current()
             center.requestAuthorization(options: [.alert]) { allowed, _ in
                 guard allowed else { return }
                 DispatchQueue.main.async {
-                    guard self.updateSign == sign else { return }
+                    guard self.updateSession.sign == sign else { return }
                     let content = UNMutableNotificationContent()
                     content.title = UpdateSign.notificationTitle
                     content.body = body
                     let request = UNNotificationRequest(identifier: UpdateSign.notificationIdentifier, content: content, trigger: nil)
                     center.add(request) { _ in
                         DispatchQueue.main.async {
-                            if self.updateSign != sign { self.removeUpdateNotification() }
+                            if self.updateSession.sign != sign { self.removeUpdateNotification() }
                         }
                     }
                 }
@@ -302,9 +304,20 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         }
     }
 
+    /// A click on the Dock icon, or on the notification, which macOS follows
+    /// with a reopen. While Sparkle has an update open, its window comes to the
+    /// front as the menu's line brings it, and the controls stay as they are:
+    /// the answer false keeps AppKit from bringing back the controls if they
+    /// are minimized.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showWindow()
-        return true
+        switch updateSession.reopenAnswer {
+        case .bringUpdateForward:
+            updater?.checkForUpdates(nil)
+            return false
+        case .showControls:
+            showWindow()
+            return true
+        }
     }
 
     // Closing the controls keeps the app (and a floating globe) running; the
@@ -314,21 +327,22 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
 // Sparkle keeps a regular app's scheduled update back until the app is
 // active; these calls tell the app when such an update waits and when it no
-// longer does. Sparkle makes them on the main thread.
+// longer does, and, for any update, while Sparkle has it open. Sparkle makes
+// them on the main thread.
 extension SnowGlobeWindowController: SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
                                                    state: SPUUserUpdateState) {
-        updateSign.updateFound(displayVersion: update.displayVersionString, userInitiated: state.userInitiated)
+        updateSession.updateFound(displayVersion: update.displayVersionString, userInitiated: state.userInitiated)
     }
 
     func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
-        updateSign.updateNoLongerWaits()
+        updateSession.updateSeen()
     }
 
     func standardUserDriverWillFinishUpdateSession() {
-        updateSign.updateNoLongerWaits()
+        updateSession.sessionFinished()
     }
 
     /// Sparkle schedules checks only while automatic checks are on, so macOS
