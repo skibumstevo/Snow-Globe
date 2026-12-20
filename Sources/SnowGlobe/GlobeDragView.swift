@@ -27,6 +27,11 @@ enum GlobeEventLocation {
 /// wanted origin, and the globe's renderer moves the window inside the Core
 /// Animation transaction that presents its next frame, so the picture never
 /// lags the window.
+///
+/// Its `menu` is the sphere's contextual menu, opened by AppKit itself: on a
+/// right mouse-down `NSView.rightMouseDown(with:)` asks `menu(for:)`, and on
+/// a Control-click the window asks it before the press would reach
+/// `mouseDown(with:)`, so a press that opens the menu starts no drag.
 final class GlobeDragView: NSView {
     private var dragStart: (pointer: NSPoint, window: NSPoint)?
     /// The latest origin the drag asked for.
@@ -64,6 +69,12 @@ final class GlobeDragView: NSView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The menu, except while a drag is under way: a right press then opens
+    /// nothing.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        isDragging ? nil : super.menu(for: event)
+    }
 
     override func mouseDown(with event: NSEvent) {
         guard let window else { return }

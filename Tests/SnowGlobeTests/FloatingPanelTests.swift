@@ -1626,6 +1626,101 @@ final class FloatingPanelTests: XCTestCase {
         }
     }
 
+    // MARK: The menu
+
+    /// A press in the panel's window as AppKit dispatches it: which view it
+    /// reaches (the window's content view does the hit test), and the menu
+    /// AppKit would open for it there. Nothing is opened.
+    private func menu(for type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags = [], at point: NSPoint,
+                      in fixture: PanelFixture) -> (hit: NSView?, menu: NSMenu?) {
+        let window = fixture.panel.window
+        let inWindow = NSPoint(x: point.x - window.frame.minX, y: point.y - window.frame.minY)
+        let event = NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: modifiers, timestamp: 0,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                       clickCount: 1, pressure: 1)!
+        let hit = window.contentView?.hitTest(inWindow)
+        return (hit, hit?.menu(for: event))
+    }
+
+    /// The host's menu is what a right press and a Control-click on the
+    /// sphere open; in the window's see-through corner, over the content
+    /// shown there, there is none.
+    func testTheMenuIsTheSpheresAndNotTheCorners() {
+        let fixture = PanelFixture(size: 400, closedAfter: self)
+        fixture.drag(to: NSPoint(x: 1000, y: 500))
+        let content = NSView(frame: .zero)
+        fixture.panel.place(content)
+        let menu = NSMenu(title: "The globe's")
+        fixture.panel.menu = menu
+        XCTAssertTrue(fixture.panel.menu === menu)
+        for (type, modifiers) in [(NSEvent.EventType.rightMouseDown, NSEvent.ModifierFlags()), (.leftMouseDown, .control)] {
+            let onSphere = self.menu(for: type, modifiers: modifiers, at: Self.sphereCenter, in: fixture)
+            XCTAssertTrue(onSphere.hit === fixture.gestureView, "The press on the sphere went elsewhere")
+            XCTAssertTrue(onSphere.menu === menu, "No menu for a press (\(type.rawValue)) on the sphere")
+            let inCorner = self.menu(for: type, modifiers: modifiers, at: Self.panelCorner, in: fixture)
+            XCTAssertTrue(inCorner.hit === content, "The press in the corner did not reach the content")
+            XCTAssertNil(inCorner.menu, "A menu for a press (\(type.rawValue)) in the corner")
+        }
+    }
+
+    /// While the globe is being dragged a right press opens nothing; after
+    /// the drag it opens the menu again.
+    func testDuringADragTheMenuDoesNotOpen() {
+        let fixture = PanelFixture(size: 400, closedAfter: self)
+        fixture.drag(to: NSPoint(x: 1000, y: 500))
+        let menu = NSMenu(title: "The globe's")
+        fixture.panel.menu = menu
+        let view = fixture.gestureView
+        view.mouseDown(with: GestureEvents.mouse(.leftMouseDown, at: Self.sphereCenter, clicks: 1))
+        view.mouseDragged(with: GestureEvents.mouse(.leftMouseDragged, at: NSPoint(x: 1260, y: 720), clicks: 1))
+        XCTAssertNil(self.menu(for: .rightMouseDown, at: NSPoint(x: 1260, y: 720), in: fixture).menu,
+                     "A right press during the drag opens the menu")
+        view.mouseUp(with: GestureEvents.mouse(.leftMouseUp, at: NSPoint(x: 1260, y: 720), clicks: 1))
+        XCTAssertTrue(self.menu(for: .rightMouseDown, at: NSPoint(x: 1260, y: 720), in: fixture).menu === menu)
+    }
+
+    /// A right press on the sphere, held and moved, starts no drag and
+    /// leaves the globe and its home where they are. (Without a menu, so
+    /// that nothing opens.)
+    func testARightPressNeitherDragsNorMovesTheHome() {
+        let fixture = PanelFixture(size: 400, closedAfter: self)
+        fixture.drag(to: NSPoint(x: 1000, y: 500))
+        let placed = fixture.panel.window.frame
+        let view = fixture.gestureView
+        func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: point.x - placed.minX, y: point.y - placed.minY),
+                               modifierFlags: [], timestamp: 0, windowNumber: fixture.panel.window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        XCTAssertEqual(fixture.frameChanges {
+            view.rightMouseDown(with: event(.rightMouseDown, at: Self.sphereCenter))
+            view.rightMouseDragged(with: event(.rightMouseDragged, at: NSPoint(x: 1300, y: 760)))
+            view.rightMouseUp(with: event(.rightMouseUp, at: NSPoint(x: 1300, y: 760)))
+        }, [], "A right press moved the globe")
+        XCTAssertFalse((view as? GlobeDragView)?.isDragging ?? true)
+        XCTAssertEqual(fixture.panel.window.frame, placed)
+        fixture.panel.options.size = 800
+        fixture.panel.options.size = 400
+        XCTAssertEqual(fixture.panel.window.frame, placed, "A right press moved the home")
+    }
+
+    /// Without a menu given there is none, on the sphere or anywhere else,
+    /// and a Control-click is a press like any other.
+    func testWithoutAMenuNothingOpens() {
+        let fixture = PanelFixture(size: 400, closedAfter: self)
+        fixture.drag(to: NSPoint(x: 1000, y: 500))
+        fixture.panel.place(NSView(frame: .zero))
+        XCTAssertNil(fixture.panel.menu)
+        for point in [Self.sphereCenter, Self.panelCorner] {
+            XCTAssertNil(menu(for: .rightMouseDown, at: point, in: fixture).menu)
+            XCTAssertNil(menu(for: .leftMouseDown, modifiers: .control, at: point, in: fixture).menu)
+        }
+        let menu = NSMenu(title: "The globe's")
+        fixture.panel.menu = menu
+        fixture.panel.menu = nil
+        XCTAssertNil(self.menu(for: .rightMouseDown, at: Self.sphereCenter, in: fixture).menu, "The menu taken away stays")
+    }
+
     // MARK: Letting go of the panel
 
     /// Showing a different view lets go of the one shown before.

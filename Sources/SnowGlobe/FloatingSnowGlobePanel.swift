@@ -12,7 +12,8 @@ import MetalKit
 /// Every resize places the panel from its home (`GlobeHome`), so growing and
 /// shrinking retrace exactly. A double-click takes the globe out to the
 /// center of its screen at the largest size that fits, and the next one back
-/// to its place and size.
+/// to its place and size. A right-click on the sphere opens `menu`, if the
+/// host gives one.
 @MainActor
 public final class FloatingSnowGlobePanel {
     public struct Options: Equatable {
@@ -74,6 +75,15 @@ public final class FloatingSnowGlobePanel {
     }
     /// Request desktop refraction while the panel is visible.
     public var desktopRefraction = false { didSet { updateCapture() } }
+    /// The menu a right-click on the visible sphere opens (a Control-click
+    /// and a secondary click on a trackpad too), at the pointer; nil, none.
+    /// AppKit opens it as any view's contextual menu and keeps it on screen.
+    /// It does not open during a drag, and a press that opens it moves
+    /// nothing.
+    public var menu: NSMenu? {
+        get { dragView.menu }
+        set { dragView.menu = newValue }
+    }
 
     private let dragView: GlobeDragView
     /// The panel's own content view, holding the shown view under `dragView`.
