@@ -4,6 +4,8 @@
 <dict>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/skibumstevo/Snow-Globe/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>SnN0MeOtE004xI90IQQHah/Av/HhoNWH7aNxNy++Fl8=</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUVerifyUpdateBeforeExtraction</key>
