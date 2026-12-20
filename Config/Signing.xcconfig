@@ -14,6 +14,17 @@ CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 PRODUCT_BUNDLE_IDENTIFIER = com.swryder.SnowGlobe
 
+// The app loads Sparkle.framework, and under the hardened runtime macOS lets
+// a program load only libraries signed by its own team. A copy signed ad hoc
+// has no team, so macOS would refuse the framework and the app would not
+// start. Signed ad hoc, the app therefore gets AdHoc.entitlements, which
+// turns that check off for it. When a team is set (by Local.xcconfig, or by
+// scripts/release.sh), the inner name below becomes APP_ENTITLEMENTS_ and
+// the team, which is not defined: the app gets no entitlements file and the
+// check stays on.
+APP_ENTITLEMENTS_ = Config/AdHoc.entitlements
+APP_ENTITLEMENTS = $(APP_ENTITLEMENTS_$(DEVELOPMENT_TEAM))
+
 // Optional personal overrides. The "?" means the build carries on quietly
 // when the file does not exist.
 #include? "Local.xcconfig"
