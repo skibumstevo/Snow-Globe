@@ -7,6 +7,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Snow Globe</title>
         <sparkle:bundleIdentifier>com.skibumstevo.SnowGlobe</sparkle:bundleIdentifier>
         <item>
+            <title>1.3.0</title>
+            <pubDate>Sun, 20 Dec 2026 13:52:23 -0800</pubDate>
+            <link>https://github.com/skibumstevo/Snow-Globe</link>
+            <sparkle:version>33</sparkle:version>
+            <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[Snow Globe 1.3.0 welcomes a new person.
+
+- **A first start that gets to the point.** On a Mac where Snow Globe has no settings yet, the globe floats by itself and follows Claude Code. A welcome of three short pages opens beside it: what Snow Globe does, how to move and size the globe, and what its signs mean.
+- **Two switches on the welcome's last page:** Differentiate without color, which adds shapes to the signs, and Open at login.
+- **Welcome to Snow Globe** in the snowflake menu opens it again at any time.
+- **Desktop refraction keeps less in memory.** While the globe rested, Snow Globe kept its one frame of the screen until the globe woke. It now lets go of that frame after ten seconds. When the globe wakes after a longer rest, the glass shows the desktop unbent for a moment.
+- **The snow starts as a ring.** On a Mac where Snow Globe has no settings yet, the snow flows in a ring instead of a disc, in the globe and in the screen saver. Disc is still there, under Flow shape in the controls.
+- **If you already use Snow Globe, nothing else changes** until you choose Reset Settings…, which now starts the app as on a new Mac.
+]]></description>
+            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.3.0/Snow-Globe-1.3.0.dmg" length="6877840" type="application/octet-stream" sparkle:edSignature="qMy5r3MiXpst/E+QZQcxJECH0L1oqW+TIskgFCNYSuPEb7pUDnLdalqWDkm3TJJ1B4vt9S4hTBNuribyPVWJBQ=="/>
+        </item>
+        <item>
             <title>1.2.2</title>
             <pubDate>Sat, 19 Dec 2026 23:45:33 -0800</pubDate>
             <link>https://github.com/skibumstevo/Snow-Globe</link>
@@ -52,6 +70,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: NYQoyM0Kx9Y+Jz+6xwMKkU4N/o2Ow+BiSezsAdpPs4JYVU5pVtZo2Mp3U+6r//toz0F1jia1ff+ZkBa126EICg==
-length: 4072
+edSignature: LNb5vpRNctbT6r0wM4ZxOV6sCkv8fkPLSU5CpSMFY/H9zW0z5qgd8j7kipAweSuS+F5LtXL3IesRQfe+aEiQCg==
+length: 5970
 -->
