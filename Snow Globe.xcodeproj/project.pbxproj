@@ -78,6 +78,9 @@
 		C1A0DE00000000000000C008 /* UpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C007 /* UpdateSettings.swift */; };
 		C1A0DE00000000000000C009 /* UpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C007 /* UpdateSettings.swift */; };
 		C1A0DE00000000000000C00B /* UpdateSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C00A /* UpdateSettingsTests.swift */; };
+		C1A0DE00000000000000C00E /* UpdateSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C00D /* UpdateSign.swift */; };
+		C1A0DE00000000000000C00F /* UpdateSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C00D /* UpdateSign.swift */; };
+		C1A0DE00000000000000C011 /* UpdateSignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000C010 /* UpdateSignTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -160,6 +163,8 @@
 		C1A0DE00000000000000C004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C1A0DE00000000000000C007 /* UpdateSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSettings.swift; sourceTree = "<group>"; };
 		C1A0DE00000000000000C00A /* UpdateSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UpdateSettingsTests.swift; path = Examples/SnowGlobeDemoTests/UpdateSettingsTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000C00D /* UpdateSign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSign.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000C010 /* UpdateSignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UpdateSignTests.swift; path = Examples/SnowGlobeDemoTests/UpdateSignTests.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -253,6 +258,7 @@
 				C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */,
 				C1A0DE00000000000000B10E /* SmallFile.swift */,
 				C1A0DE00000000000000C007 /* UpdateSettings.swift */,
+				C1A0DE00000000000000C00D /* UpdateSign.swift */,
 				C1A0DE00000000000000C004 /* Info.plist */,
 			);
 			name = SnowGlobeDemo;
@@ -286,6 +292,7 @@
 				C1A0DE00000000000000A018 /* DemoSettingsTests.swift */,
 				C1A0DE00000000000000A01B /* GlobePresentationTests.swift */,
 				C1A0DE00000000000000C00A /* UpdateSettingsTests.swift */,
+				C1A0DE00000000000000C010 /* UpdateSignTests.swift */,
 				B4A1E2C3D4E5F60718293A7B /* FloatingPanelTests.swift */,
 				C1A0DE00000000000000B0F9 /* GestureEvents.swift */,
 				C1A0DE00000000000000B105 /* TestGPU.swift */,
@@ -465,6 +472,8 @@
 				C1A0DE00000000000000A01C /* GlobePresentationTests.swift in Sources */,
 				C1A0DE00000000000000C009 /* UpdateSettings.swift in Sources */,
 				C1A0DE00000000000000C00B /* UpdateSettingsTests.swift in Sources */,
+				C1A0DE00000000000000C00F /* UpdateSign.swift in Sources */,
+				C1A0DE00000000000000C011 /* UpdateSignTests.swift in Sources */,
 				B4A1E2C3D4E5F60718293A7C /* FloatingPanelTests.swift in Sources */,
 				C1A0DE00000000000000B0FA /* GestureEvents.swift in Sources */,
 				C1A0DE00000000000000B106 /* TestGPU.swift in Sources */,
@@ -499,6 +508,7 @@
 				C1A0DE00000000000000B0A1 /* GlobeMirror.swift in Sources */,
 				C1A0DE00000000000000B0B1 /* GlobeMirrorPublisher.swift in Sources */,
 				C1A0DE00000000000000C008 /* UpdateSettings.swift in Sources */,
+				C1A0DE00000000000000C00E /* UpdateSign.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
