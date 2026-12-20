@@ -93,7 +93,7 @@ struct DemoTuning: Codable, Equatable {
             tuning.particleSize = value.clamped(to: Self.particleSizeRange)
         }
         if options.has("--light") { tuning.dark = false }
-        if options.has("--ring") { tuning.disc = false }
+        if options.has("--disc") { tuning.disc = true }
         tuning.floating = options.has("--floating") || (floating && !options.has("--embedded"))
         if let value = options.number("--glass-effect") {
             tuning.glassEffect = value.clamped(to: Self.glassEffectRange)

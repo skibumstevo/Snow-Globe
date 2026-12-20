@@ -219,7 +219,7 @@ Pass them with `open 'build/Build/Products/Release/Snow Globe.app' --args …`.
 | `--glass-effect 0…1` | Glass effect; 0 is off |
 | `--transparency 0…1` | Floating glass transparency |
 | `--light` | Light appearance |
-| `--ring` | Ring shape instead of disc |
+| `--disc` | Disc shape instead of ring |
 | `--disconnected` | Start with the snow settled |
 | `--floating` | Start with the floating globe |
 | `--embedded` | Start with the globe in the controls, even if it was floating |
@@ -264,7 +264,7 @@ Set `isConnected` to `false` when your agent disconnects: the particles fall, sl
 | Setting | Default | Range and meaning |
 | --- | --- | --- |
 | `appearance` | `.dark` | `.dark`, `.light`, or `.automatic` from the color scheme |
-| `shape` | `.disc` | `.disc` or `.ring`, how particles are spread |
+| `shape` | `.ring` | `.ring` or `.disc`, how particles are spread |
 | `particleCount` | 10,000 | 10 to 33,600; the limit at full effort, fewer at rest |
 | `particleSize` | 1.75 | 0.5 to 20 |
 | `idleSpeed` | 4 | 0.5 to 4 |

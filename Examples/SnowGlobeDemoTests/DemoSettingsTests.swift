@@ -104,7 +104,7 @@ final class DemoSettingsTests: XCTestCase {
     func testTheSwitchesAndTheFrameRateComeThroughAsSaved() {
         var saved = DemoTuning()
         saved.dark = false
-        saved.disc = false
+        saved.disc = true
         saved.floating = true
         saved.frameRate = 30
         XCTAssertEqual(launch(saved), saved)
@@ -133,8 +133,8 @@ final class DemoSettingsTests: XCTestCase {
 
         XCTAssertTrue(launch(saved).dark)
         XCTAssertFalse(launch(saved, "--light").dark)
-        XCTAssertTrue(launch(saved).disc)
-        XCTAssertFalse(launch(saved, "--ring").disc)
+        XCTAssertFalse(launch(saved).disc)
+        XCTAssertTrue(launch(saved, "--disc").disc)
     }
 
     func testFloatingAndEmbeddedAtLaunch() {
@@ -261,7 +261,7 @@ final class DemoSettingsTests: XCTestCase {
     func testTheGlobesConfigurationFieldByField() {
         var tuning = DemoTuning()
         tuning.dark = false
-        tuning.disc = false
+        tuning.disc = true
         tuning.particleLimit = 2_500.4
         tuning.particleSize = 3.5
         tuning.idleSpeed = 1.25
@@ -275,7 +275,7 @@ final class DemoSettingsTests: XCTestCase {
         tuning.screenSaverScale = 2.25
         let floating = tuning.configuration
         XCTAssertEqual(floating.appearance, .light)
-        XCTAssertEqual(floating.shape, .ring)
+        XCTAssertEqual(floating.shape, .disc)
         XCTAssertEqual(floating.particleCount, 2_500)
         XCTAssertEqual(floating.particleSize, 3.5)
         XCTAssertEqual(floating.idleSpeed, 1.25)
@@ -295,7 +295,7 @@ final class DemoSettingsTests: XCTestCase {
 
         let plain = DemoTuning().configuration
         XCTAssertEqual(plain.appearance, .dark)
-        XCTAssertEqual(plain.shape, .disc)
+        XCTAssertEqual(plain.shape, .ring)
         XCTAssertNil(plain.preferredFramesPerSecond)
     }
 
@@ -326,7 +326,7 @@ final class DemoSettingsTests: XCTestCase {
     /// A tuning as it is saved, written out by hand, with no value at its
     /// default.
     private static let savedTuning = #"""
-        {"dark": false, "disc": false, "particleLimit": 2500, "particleSize": 3.5, "idleSpeed": 1.25,
+        {"dark": false, "disc": true, "particleLimit": 2500, "particleSize": 3.5, "idleSpeed": 1.25,
          "trailLength": 0.6, "floating": true, "frameRate": 30, "transparency": 0.4, "glassEffect": 0.7,
          "motionSensitivity": 0.5, "globeSize": 300, "screenSaverScale": 2.25}
         """#
@@ -336,7 +336,7 @@ final class DemoSettingsTests: XCTestCase {
         let tuning = DemoTuning.decode(Data(Self.savedTuning.utf8))
         let defaults = DemoTuning()
         XCTAssertEqual(tuning.dark, false); XCTAssertNotEqual(defaults.dark, false)
-        XCTAssertEqual(tuning.disc, false); XCTAssertNotEqual(defaults.disc, false)
+        XCTAssertEqual(tuning.disc, true); XCTAssertNotEqual(defaults.disc, true)
         XCTAssertEqual(tuning.particleLimit, 2500); XCTAssertNotEqual(defaults.particleLimit, 2500)
         XCTAssertEqual(tuning.particleSize, 3.5); XCTAssertNotEqual(defaults.particleSize, 3.5)
         XCTAssertEqual(tuning.idleSpeed, 1.25); XCTAssertNotEqual(defaults.idleSpeed, 1.25)
@@ -348,6 +348,15 @@ final class DemoSettingsTests: XCTestCase {
         XCTAssertEqual(tuning.motionSensitivity, 0.5); XCTAssertNotEqual(defaults.motionSensitivity, 0.5)
         XCTAssertEqual(tuning.globeSize, 300); XCTAssertNotEqual(defaults.globeSize, 300)
         XCTAssertEqual(tuning.screenSaverScale, 2.25); XCTAssertNotEqual(defaults.screenSaverScale, 2.25)
+    }
+
+    /// The snow starts as a ring: a tuning saved without the shape reads as
+    /// the ring, and one saved with the disc stays a disc.
+    func testTheShapeIsTheRingUnlessTheDiscWasSaved() {
+        XCTAssertFalse(DemoTuning().disc)
+        XCTAssertFalse(DemoTuning.decode(Data(#"{"dark": true}"#.utf8)).disc)
+        XCTAssertTrue(DemoTuning.decode(Data(#"{"dark": true, "disc": true}"#.utf8)).disc)
+        XCTAssertFalse(DemoTuning.decode(Data(#"{"dark": true, "disc": false}"#.utf8)).disc)
     }
 
     /// Older builds saved the speech settings beside the rest; the app does

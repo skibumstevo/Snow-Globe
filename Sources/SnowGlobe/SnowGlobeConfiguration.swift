@@ -110,7 +110,7 @@ public struct SnowGlobeConfiguration: Equatable, Sendable {
     /// See `snowSaturationRange`.
     public var snowSaturation: Float
 
-    public init(appearance: Appearance = .dark, shape: Shape = .disc,
+    public init(appearance: Appearance = .dark, shape: Shape = .ring,
                 particleCount: Int = 10_000, particleSize: Float = 1.75,
                 idleSpeed: Float = 4, trailLength: Float = 0.30,
                 speakingTrailLength: Float = 0.50, speechExpression: Float = 1,

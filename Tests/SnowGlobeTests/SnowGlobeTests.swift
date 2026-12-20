@@ -12,7 +12,7 @@ final class SnowGlobeTests: XCTestCase {
         XCTAssertEqual(value.idleSpeed, 4)
         XCTAssertEqual(value.trailLength, 0.30)
         XCTAssertEqual(value.speakingTrailLength, 0.50)
-        XCTAssertEqual(value.shape, .disc)
+        XCTAssertEqual(value.shape, .ring)
         XCTAssertEqual(value.speechMode, .live)
         XCTAssertEqual(value.speechExpression, 1)
         XCTAssertEqual(value.flashFactor, 3)

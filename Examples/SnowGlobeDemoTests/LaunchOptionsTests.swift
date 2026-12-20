@@ -12,7 +12,7 @@ final class LaunchOptionsTests: XCTestCase {
         XCTAssertEqual(read.problems, [])
         XCTAssertEqual(read.number("--particle-size"), 3.5)
         XCTAssertTrue(read.has("--light"))
-        XCTAssertFalse(read.has("--ring"))
+        XCTAssertFalse(read.has("--disc"))
         XCTAssertEqual(read.value("--window-info"), "/tmp/info.json")
         XCTAssertEqual(read.value("--activity-source"), "claude")
     }

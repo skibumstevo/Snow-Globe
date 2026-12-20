@@ -94,13 +94,13 @@ final class ScreenSaverTests: XCTestCase {
         let file = scratch.appendingPathComponent("deep/er/ScreenSaver.json")
         XCTAssertEqual(ScreenSaverSettings.read(from: file), ScreenSaverSettings(), "A missing file gives the defaults")
         var look = ScreenSaverSettings()
-        look.scale = 2.4; look.disc = false; look.particleLimit = 21_000; look.particleSize = 3
+        look.scale = 2.4; look.disc = true; look.particleLimit = 21_000; look.particleSize = 3
         look.idleSpeed = 2; look.trailLength = 0.6; look.frameRate = 30
         try look.write(to: file)   // creates the folders
         XCTAssertEqual(ScreenSaverSettings.read(from: file), look)
         let configuration = ScreenSaverSettings.read(from: file).configuration
         XCTAssertEqual(configuration.cloudScale, 2.4)
-        XCTAssertEqual(configuration.shape, .ring)
+        XCTAssertEqual(configuration.shape, .disc)
         XCTAssertEqual(configuration.particleCount, 21_000)
         XCTAssertEqual(configuration.preferredFramesPerSecond, 30)
 
@@ -127,7 +127,7 @@ final class ScreenSaverTests: XCTestCase {
     func testOnlyALookFileOfAtMost64KiBIsRead() throws {
         let file = scratch.appendingPathComponent("ScreenSaver.json")
         var look = ScreenSaverSettings()
-        look.scale = 2.4; look.disc = false; look.frameRate = 30
+        look.scale = 2.4; look.disc = true; look.frameRate = 30
         try look.write(to: file)
         XCTAssertEqual(ScreenSaverSettings.read(from: file), look, "A plain file was not read")
         try lookFile(ofSize: ScreenSaverSettings.maxFileSize, at: file)
@@ -206,7 +206,7 @@ final class ScreenSaverTests: XCTestCase {
 
     func testTheTuningPassesItsSnowAndTheScreenSaversOwnSizeOn() throws {
         var tuning = DemoTuning()
-        tuning.disc = false
+        tuning.disc = true
         tuning.particleLimit = 12_345
         tuning.particleSize = 2.5
         tuning.idleSpeed = 1.5
@@ -215,7 +215,7 @@ final class ScreenSaverTests: XCTestCase {
         tuning.screenSaverScale = 2.2
         let look = tuning.screenSaver
         XCTAssertEqual(look.scale, 2.2)
-        XCTAssertFalse(look.disc)
+        XCTAssertTrue(look.disc)
         XCTAssertEqual(look.particleLimit, 12_345)
         XCTAssertEqual(look.particleSize, 2.5)
         XCTAssertEqual(look.idleSpeed, 1.5)

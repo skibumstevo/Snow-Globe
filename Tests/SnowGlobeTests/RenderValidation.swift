@@ -479,7 +479,7 @@ enum RenderValidation {
         try require(abs(renderer.density*ParticleRenderer.baseParticleCount-10_000) < 0.01 &&
                     renderer.particleSize == 1.75 && renderer.idleSpeed == 4 &&
                     abs(renderer.trailLength-0.30) < 0.001 && renderer.speakingTrailLength == 0.5 &&
-                    renderer.disc == 1 && renderer.targetDisc == 1,
+                    renderer.disc == 0 && renderer.targetDisc == 0,
                     "Launch defaults do not match the requested controls")
         report["launchDefaultsIdle"] = try stats()
         for (appearance, dark) in [("dark",Float(1)),("light",Float(0))] {
@@ -1916,7 +1916,8 @@ enum RenderValidation {
         let mailbox = GlassBackdrop()
         mailbox.store(desktop)
         for dark: Float in [0,1] {
-            let renderer = try ParticleRenderer(initialDark: dark,initialSize: 4,initialTrailLength: 1)
+            // The disc, for which the tolerances below were measured.
+            let renderer = try ParticleRenderer(initialDark: dark,initialDisc: 1,initialSize: 4,initialTrailLength: 1)
             renderer.transparentBackground = true
             let particles = renderer.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
             let visibility = (0..<ParticleRenderer.particleCount).map { particles[$0].position.w }

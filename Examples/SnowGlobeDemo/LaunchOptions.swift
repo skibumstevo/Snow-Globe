@@ -27,7 +27,7 @@ struct LaunchOptions: Sendable {
         "--window-info": .text,
     ]
     /// Flags that stand alone.
-    static let switches: Set<String> = ["--light", "--ring", "--floating", "--embedded",
+    static let switches: Set<String> = ["--light", "--disc", "--floating", "--embedded",
                                         "--disconnected", "--reset-settings"]
     static let current = LaunchOptions(CommandLine.arguments)
 
