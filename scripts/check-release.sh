@@ -109,7 +109,7 @@ if hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mnt" "$image" >"
   else
     fault "the image should hold Snow Globe.app, a link to /Applications, the folder .background and .DS_Store, and nothing else; it holds: $contents"
   fi
-  pictures="$(LC_ALL=C ls -A "$mnt/.background" 2>/dev/null | tr '\n' ' ')"
+  pictures="$(LC_ALL=C ls -A "$mnt/.background" 2>/dev/null | tr '\n' ' ' || true)"
   if [ "$pictures" = "background.tiff " ]; then
     ok ".background holds the window's background picture and nothing else"
   else
