@@ -47,11 +47,11 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// open.
     private var welcomeWaitsForTheGlobe = true
     private let model = DemoModel()
-    /// The app's one desktop capture and one Open at login, shared by the
-    /// controls and the welcome.
+    /// The app's one desktop capture, for the controls and the floating
+    /// globe, and its one Open at login, shared by the controls and the
+    /// welcome.
     private let desktopGlass = DesktopGlassCapture()
     private let login = OpenAtLogin()
-    private lazy var screenRecording = ScreenRecordingAccess(ask: { [unowned self] in desktopGlass.enable() })
     private var statusItem: NSStatusItem?
     /// The remembered tuning with the launch options over it, worked out once.
     private lazy var tuningAtLaunch = DemoTuning.atLaunch(saved: DemoTuning.load(), options: LaunchOptions.current,
@@ -349,7 +349,6 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     private func openWelcome(at page: Int) {
         let window = welcome ?? makeWelcome()
         welcomePager.open(at: page)
-        screenRecording.forgetAsking()
         window.appearance = NSApp.controlsWindow?.appearance
         let globe = NSApp.floatingGlobeWindow.flatMap { panel in
             panel.isVisible ? panel.screen.map { (frame: panel.frame, visibleFrame: $0.visibleFrame) } : nil
@@ -363,9 +362,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
     /// The pages, as the welcome's window shows them.
     private func welcomePages(done: @escaping () -> Void) -> WelcomePages {
-        WelcomePages(model: model, pager: welcomePager, login: login, capture: desktopGlass,
-                     screenRecording: screenRecording, done: done,
-                     levelChanged: { [weak self] level in self?.welcome?.level = level })
+        WelcomePages(model: model, pager: welcomePager, login: login, done: done)
     }
 
     /// The pages' height, for the welcome window's first size. The window
@@ -406,15 +403,14 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     }
 
     /// Done, the close button, Escape or Close: the welcome is not opened
-    /// again at the next start, and its window is an ordinary one again.
+    /// again at the next start.
     private func welcomeClosedByPerson() {
         welcomePager.closedByPerson()
-        screenRecording.forgetAsking()
-        welcome?.level = .normal
     }
 
-    /// The pages' height changed (the guide, a longer line): the window
-    /// follows, its top edge kept, no taller than its screen shows.
+    /// The pages' height changed (the line under Open at login, a longer
+    /// line): the window follows, its top edge kept, no taller than its
+    /// screen shows.
     private func welcomeHeightChanged(_ height: CGFloat) {
         guard let window = welcome, let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
         let frame = Welcome.frame(window.frame, resizedTo: height + titleBarHeight(of: window), in: visible)

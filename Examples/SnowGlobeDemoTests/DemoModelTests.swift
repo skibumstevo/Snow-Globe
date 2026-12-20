@@ -208,20 +208,19 @@ final class DemoModelTests: XCTestCase {
         let (defaults, domain) = try scratchSettings()
         let mac = FakeMac(false)
         let model = model(.claude, claude: FakeSource(), defaults: defaults, mac: mac)
-        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults),
-                                 login: OpenAtLogin(item: .standIn), capture: DesktopGlassCapture(),
-                                 screenRecording: ScreenRecordingAccess(check: { false }, ask: {}), done: {})
+        let login = OpenAtLogin(item: .standIn)
+        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults), login: login, done: {})
         var host: NSHostingView<WelcomePages>? = NSHostingView(rootView: pages)
         host?.frame = NSRect(origin: .zero, size: host?.fittingSize ?? .zero)
         host?.layoutSubtreeIfNeeded()
         XCTAssertNil(host?.window)
-        XCTAssertGreaterThan(host?.fittingSize.height ?? 0, 400, "The pages were not drawn")
+        XCTAssertGreaterThan(host?.fittingSize.height ?? 0, 300, "The pages were not drawn")
         host = nil
         XCTAssertTrue((defaults.persistentDomain(forName: domain) ?? [:]).isEmpty, "Showing the pages wrote a setting")
         mac.set(true)
         XCTAssertTrue(model.differentiatesWithoutColor, "Showing the pages ended the following of the Mac")
 
-        model.differentiatesWithoutColor = false   // what the welcome's switch does
+        WelcomeSwitch.differentiateWithoutColor.isOn(model: model, login: login).wrappedValue = false
         XCTAssertEqual(defaults.object(forKey: DemoModel.differentiatesWithoutColorKey) as? Bool, false)
         mac.set(true)
         XCTAssertFalse(model.differentiatesWithoutColor, "The Mac was followed after the switch was flipped")

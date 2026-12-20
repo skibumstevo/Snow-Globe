@@ -1,17 +1,17 @@
-// The welcome: three pages in one window. What the globe shows, with the
-// switch to differentiate without color; how to move and size it; and two
-// options, Open at login and desktop refraction. It opens by itself beside the
-// floating globe at a first launch, at the page it was on after a quit while
-// it was open, and from the snowflake's menu at any time.
+// The welcome: three pages in one window. A welcome in words: what Snow
+// Globe does, what it follows right now, where everything else is and what
+// it reads; how to move and size the globe; and what the globe shows, with
+// two switches, Differentiate without color and Open at login. It opens by
+// itself beside the floating globe at a first launch, at the page it was on
+// after a quit while it was open, and from the snowflake's menu at any time.
 
-import CoreGraphics
 import SnowGlobe
 import SwiftUI
 
 /// The welcome's words that change, and its place on screen.
 enum Welcome {
     /// The window's width, in points.
-    static let width: CGFloat = 380
+    static let width: CGFloat = 480
     /// The room between the window and the floating globe, in points.
     static let gap: CGFloat = 24
 
@@ -22,13 +22,6 @@ enum Welcome {
     /// (the summary the controls and the menu show), else `notFollowing`.
     @MainActor static func rightNow(_ claude: ClaudeActivityMonitor?) -> String {
         claude?.state.summary ?? notFollowing
-    }
-
-    /// The welcome window's level: above other apps' windows while the guide
-    /// to Screen Recording shows (the person works in System Settings then),
-    /// an ordinary window otherwise.
-    static func level(page: Int, refraction: RefractionRowState) -> NSWindow.Level {
-        page == WelcomePager.optionsPage && refraction == .guide ? .floating : .normal
     }
 
     /// Where the welcome's window opens, a window of `size` (it is made no
@@ -79,8 +72,6 @@ final class WelcomePager: ObservableObject {
     /// The key of the remembered page in the defaults.
     nonisolated static let key = "WelcomePage"
     nonisolated static let pageCount = 3
-    /// The page with the two options.
-    nonisolated static let optionsPage = 3
 
     /// The page shown.
     @Published private(set) var page = 1
@@ -146,67 +137,6 @@ final class WelcomeWindow: NSWindow, NSWindowDelegate {
     }
 }
 
-// MARK: - Screen Recording
-
-/// Whether macOS gives Snow Globe access to Screen Recording, and whether
-/// the person asked for it in the welcome. Checking never makes macOS ask;
-/// only `enable()` does.
-@MainActor
-final class ScreenRecordingAccess: ObservableObject {
-    @Published private(set) var isAllowed: Bool
-    /// Enable… was pressed in the welcome since it opened.
-    @Published private(set) var asked = false
-    private let check: () -> Bool
-    private let ask: () -> Void
-
-    /// - Parameters:
-    ///   - check: Whether access is given, without a question to the person.
-    ///   - ask: Asks macOS for access, and opens System Settings where macOS
-    ///     will not ask (the capture's `enable()`).
-    init(check: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }, ask: @escaping () -> Void) {
-        self.check = check
-        self.ask = ask
-        isAllowed = check()
-    }
-
-    /// Enable… and Open System Settings.
-    func enable() {
-        asked = true
-        ask()
-        refresh()
-    }
-
-    /// Checks again: when the app becomes active, and when the capture's
-    /// state changes.
-    func refresh() {
-        let allowed = check()
-        if allowed != isAllowed { isAllowed = allowed }
-    }
-
-    /// The welcome opened or was closed.
-    func forgetAsking() {
-        if asked { asked = false }
-    }
-}
-
-/// What the desktop refraction row shows.
-enum RefractionRowState: Equatable {
-    /// Not allowed and not asked: Enable… and what refraction is.
-    case offer
-    /// Asked, not allowed yet: the steps in System Settings.
-    case guide
-    /// Allowed: On.
-    case on
-    /// The capture failed: its own message, and Retry.
-    case failed(String)
-
-    static func of(allowed: Bool, asked: Bool, capture: DesktopGlassCapture.State) -> Self {
-        if case .failed(let message) = capture { return .failed(message) }
-        if allowed { return .on }
-        return asked ? .guide : .offer
-    }
-}
-
 // MARK: - The pages
 
 /// The welcome's three pages, all one height, with the page dots, Back, and
@@ -215,18 +145,11 @@ struct WelcomePages: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var pager: WelcomePager
     @ObservedObject var login: OpenAtLogin
-    @ObservedObject var capture: DesktopGlassCapture
-    @ObservedObject var screenRecording: ScreenRecordingAccess
     /// Done: the person closes the welcome.
     let done: () -> Void
-    /// Called with the window's level whenever it should change.
-    var levelChanged: (NSWindow.Level) -> Void = { _ in }
     @Environment(\.colorScheme) private var scheme
 
     private var look: WelcomeLook { WelcomeLook(dark: scheme == .dark) }
-    private var refraction: RefractionRowState {
-        .of(allowed: screenRecording.isAllowed, asked: screenRecording.asked, capture: capture.state)
-    }
 
     var body: some View {
         let look = look
@@ -258,20 +181,13 @@ struct WelcomePages: View {
         .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 20)
         .frame(width: Welcome.width, alignment: .leading)
         .background(look.background)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            screenRecording.refresh()
-        }
-        .onChange(of: capture.state) { screenRecording.refresh() }
-        .onChange(of: Welcome.level(page: pager.page, refraction: refraction), initial: true) { _, level in
-            levelChanged(level)
-        }
     }
 
     @ViewBuilder private func page(_ page: Int, look: WelcomeLook) -> some View {
         switch page {
-        case 1: WhatItShows(model: model, look: look)
+        case 1: WelcomeWords(model: model, look: look)
         case 2: MoveItSizeIt(look: look)
-        default: TwoOptions(login: login, capture: capture, screenRecording: screenRecording, refraction: refraction, look: look)
+        default: WhatItShows(model: model, login: login, look: look)
         }
     }
 }
@@ -331,9 +247,9 @@ private struct PageTitle: View {
     }
 }
 
-/// Page 1: what the globe shows, the switch to differentiate without color,
-/// and what is read.
-private struct WhatItShows: View {
+/// Page 1: a welcome in words. What Snow Globe does, what it follows right
+/// now, where everything else is, and what it reads.
+private struct WelcomeWords: View {
     @ObservedObject var model: DemoModel
     let look: WelcomeLook
 
@@ -344,43 +260,44 @@ private struct WhatItShows: View {
                 .font(.system(size: 13)).foregroundStyle(look.words)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
-            RightNowLine(claude: model.claude, isFollowing: model.monitor != nil, look: look)
-                .padding(.top, 12)
-
-            SmallHeading(text: "WHAT IT SHOWS", look: look).padding(.top, 16)
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(KeyRow.allCases) { row in
-                    KeyRowView(row: row, differentiatesWithoutColor: model.differentiatesWithoutColor, look: look)
-                }
+            VStack(alignment: .leading, spacing: 22) {
+                RightNowLine(claude: model.claude, isFollowing: model.monitor != nil, look: look)
+                SymbolRow(symbol: "snowflake", name: "In the menu bar",
+                          words: "Everything else is under the snowflake in the menu bar: the controls, this welcome again, and Quit.",
+                          look: look)
+                SymbolRow(symbol: "lock", name: "On this Mac only",
+                          words: "Snow Globe sees which Claude Code sessions are open on this Mac and whether they are working. It never reads your conversations, and none of this leaves your Mac.",
+                          look: look)
             }
-            .padding(.top, 10)
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Differentiate without color")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(look.foreground)
-                    Text(Self.switchLine)
-                        .font(.system(size: 11)).foregroundStyle(look.words)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                Toggle("Differentiate without color", isOn: $model.differentiatesWithoutColor)
-                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                    .help(Sign.switchHelp)
-                    .accessibilityHint(Self.switchLine)
-            }
-            .padding(.top, 12)
-
-            Text("Snow Globe sees which Claude Code sessions are open on this Mac and whether they are working. It never reads your conversations, and none of this leaves your Mac.")
-                .font(.system(size: 11)).foregroundStyle(look.words)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 16)
+            .padding(.top, 22)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    /// The line under the switch's name.
-    private static let switchLine = "Adds shapes: a ripple for Needs you, an open ring for Finished."
+/// A row of page 1: a quiet symbol in a column of its own, and beside it a
+/// name with its words under it.
+private struct SymbolRow: View {
+    let symbol: String
+    let name: String
+    let words: String
+    let look: WelcomeLook
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 20)).foregroundStyle(look.words)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(look.foreground)
+                Text(words).font(.system(size: 13)).foregroundStyle(look.words)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// Page 2: the three gestures, in the middle of the room under the title.
@@ -394,7 +311,7 @@ private struct MoveItSizeIt: View {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(GlobeGesture.allCases) { gesture in
                         VStack(spacing: 6) {
-                            GestureDrawing(gesture: gesture, look: look, size: 104).accessibilityHidden(true)
+                            GestureDrawing(gesture: gesture, look: look, size: 124).accessibilityHidden(true)
                             Text(gesture.words)
                                 .font(.system(size: 12)).foregroundStyle(look.words)
                                 .multilineTextAlignment(.center)
@@ -413,29 +330,92 @@ private struct MoveItSizeIt: View {
     }
 }
 
-/// Page 3: Open at login and desktop refraction, both off until the person
-/// switches them on.
-private struct TwoOptions: View {
+/// The switches of page 3, under the key.
+enum WelcomeSwitch {
+    case differentiateWithoutColor, openAtLogin
+
+    var name: String {
+        switch self {
+        case .differentiateWithoutColor: return "Differentiate without color"
+        case .openAtLogin: return "Open at login"
+        }
+    }
+
+    /// The line under the switch's name.
+    var words: String {
+        switch self {
+        case .differentiateWithoutColor: return "Adds shapes: a ripple for Needs you, an open ring for Finished."
+        case .openAtLogin: return "Starts Snow Globe when you log in, so the globe is always there."
+        }
+    }
+
+    /// The switch's tooltip, where it has one.
+    var help: String? {
+        switch self {
+        case .differentiateWithoutColor: return Sign.switchHelp
+        case .openAtLogin: return nil
+        }
+    }
+
+    /// What the switch shows and sets: the model's Differentiate without
+    /// color, or the app's one Open at login.
+    @MainActor func isOn(model: DemoModel, login: OpenAtLogin) -> Binding<Bool> {
+        switch self {
+        case .differentiateWithoutColor:
+            return Binding(get: { model.differentiatesWithoutColor }, set: { model.differentiatesWithoutColor = $0 })
+        case .openAtLogin:
+            return Binding(get: { login.isOn }, set: { login.set($0) })
+        }
+    }
+}
+
+/// Page 3: the key of what the globe shows, and under it the two switches.
+private struct WhatItShows: View {
+    @ObservedObject var model: DemoModel
     @ObservedObject var login: OpenAtLogin
-    @ObservedObject var capture: DesktopGlassCapture
-    @ObservedObject var screenRecording: ScreenRecordingAccess
-    let refraction: RefractionRowState
     let look: WelcomeLook
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitle(text: "Two options", look: look)
-            Text("Both are optional. The globe works without them.")
-                .font(.system(size: 12)).foregroundStyle(look.words)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
-            LoginRow(login: login, look: look).padding(.top, 16)
-            RefractionRow(state: refraction, enable: { screenRecording.enable() }, look: look).padding(.top, 14)
-            withSnowflake("Everything else is under ❄ in the menu bar.")
-                .font(.system(size: 13)).foregroundStyle(look.foreground)
-                .padding(.top, 20)
+            PageTitle(text: "What it shows", look: look)
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(KeyRow.allCases) { row in
+                    KeyRowView(row: row, differentiatesWithoutColor: model.differentiatesWithoutColor, look: look)
+                }
+            }
+            .padding(.top, 14)
+            switchRow(.differentiateWithoutColor).padding(.top, 16)
+            VStack(alignment: .leading, spacing: 6) {
+                switchRow(.openAtLogin)
+                if let error = login.error {
+                    Text(error).font(.system(size: 11)).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if login.status == .requiresApproval {
+                    HStack(spacing: 8) {
+                        Text(OpenAtLogin.waitingLine)
+                            .font(.system(size: 11)).foregroundStyle(look.foreground.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open Login Items") { login.openLoginItems() }.controlSize(.small)
+                    }
+                }
+            }
+            .padding(.top, 14)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// `kind`'s row: its name, its switch at the right end of the line, its
+    /// words under them.
+    private func switchRow(_ kind: WelcomeSwitch) -> some View {
+        OptionRow(name: kind.name, look: look) {
+            OptionLine(text: kind.words, look: look)
+        } control: {
+            let toggle = Toggle(kind.name, isOn: kind.isOn(model: model, login: login))
+                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                .accessibilityHint(kind.words)
+            if let help = kind.help { toggle.help(help) } else { toggle }
+        }
     }
 }
 
@@ -465,100 +445,6 @@ private struct OptionLine: View {
     var body: some View {
         Text(text).font(.system(size: 11)).foregroundStyle(look.words)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Open at login: the switch, and what the system answered, as the
-/// controls show it.
-private struct LoginRow: View {
-    @ObservedObject var login: OpenAtLogin
-    let look: WelcomeLook
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            OptionRow(name: "Open at login", look: look) {
-                OptionLine(text: "Starts Snow Globe when you log in, so the globe is always there.", look: look)
-            } control: {
-                Toggle("Open at login", isOn: Binding(get: { login.isOn }, set: { login.set($0) }))
-                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
-            }
-            if let error = login.error {
-                Text(error).font(.system(size: 11)).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if login.status == .requiresApproval {
-                HStack(spacing: 8) {
-                    Text(OpenAtLogin.waitingLine)
-                        .font(.system(size: 11)).foregroundStyle(look.foreground.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Login Items") { login.openLoginItems() }.controlSize(.small)
-                }
-            }
-        }
-    }
-}
-
-/// Desktop refraction, in the state the row is in.
-private struct RefractionRow: View {
-    let state: RefractionRowState
-    let enable: () -> Void
-    let look: WelcomeLook
-
-    var body: some View {
-        switch state {
-        case .offer:
-            OptionRow(name: "Desktop refraction", look: look) {
-                OptionLine(text: "The glass bends the desktop behind the globe, like real glass. It needs Screen Recording permission, and macOS shows a purple icon in the menu bar while it runs.\nNothing is saved or sent.", look: look)
-            } control: {
-                Button("Enable…", action: enable).controlSize(.small)
-            }
-        case .guide:
-            VStack(alignment: .leading, spacing: 8) {
-                OptionRow(name: "Desktop refraction", look: look) {
-                    OptionLine(text: "macOS asks, and System Settings opens.", look: look)
-                } control: {
-                    EmptyView()
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    GuideStep(number: 1, text: "Switch on Snow Globe in the list.", look: look)
-                    GuideStep(number: 2, text: "Choose Quit & Reopen.", look: look)
-                }
-                OptionLine(text: "Snow Globe comes back to this page.", look: look)
-                Button("Open System Settings", action: enable).controlSize(.small)
-            }
-        case .on:
-            OptionRow(name: "Desktop refraction", look: look) {
-                OptionLine(text: "On. The purple icon in the menu bar shows that it runs. To stop it, switch Snow Globe off in System Settings.", look: look)
-            } control: {
-                Text("On").font(.system(size: 11, weight: .medium)).foregroundStyle(look.secondary)
-            }
-        case .failed(let message):
-            OptionRow(name: "Desktop refraction", look: look) {
-                OptionLine(text: message, look: look)
-            } control: {
-                Button("Retry", action: enable).controlSize(.small)
-            }
-        }
-    }
-}
-
-/// One step of the guide: its number, small and quiet, and what to do.
-private struct GuideStep: View {
-    let number: Int
-    let text: String
-    let look: WelcomeLook
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number)")
-                .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(look.foreground.opacity(0.8))
-                .frame(width: 16, height: 16)
-                .background(Circle().fill(look.foreground.opacity(0.10)))
-            Text(text).font(.system(size: 12)).foregroundStyle(look.foreground)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -600,20 +486,6 @@ private func withSnowflake(_ words: String) -> Text {
     }
 }
 
-/// A small heading, in the manner of the controls' "SNOW GLOBE".
-private struct SmallHeading: View {
-    let text: String
-    let look: WelcomeLook
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .tracking(2.2)
-            .foregroundStyle(look.secondary)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// "Right now:" and what the globe follows, kept current by observing
 /// Claude's monitor itself.
 private struct RightNowLine: View {
@@ -624,7 +496,7 @@ private struct RightNowLine: View {
     var body: some View {
         let now = withSnowflake(Welcome.rightNow(isFollowing ? claude : nil))
         Text("\(Text("Right now:").fontWeight(.medium).foregroundStyle(look.foreground)) \(now.foregroundStyle(look.secondary))")
-            .font(.system(size: 12)).monospacedDigit()
+            .font(.system(size: 13)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
     }
 }

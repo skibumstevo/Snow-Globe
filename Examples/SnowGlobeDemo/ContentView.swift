@@ -5,8 +5,8 @@ struct ContentView: View {
     @ObservedObject var model: DemoModel
     @State private var tuning: DemoTuning
     @State private var motion = GlobeMotion()
-    /// The app's one desktop capture, shared with the welcome: two would
-    /// run two captures.
+    /// The app's one desktop capture, shared with the floating globe: two
+    /// would run two captures.
     @ObservedObject var desktopGlass: DesktopGlassCapture
     /// The app's one Open at login, shared with the welcome.
     let login: OpenAtLogin
