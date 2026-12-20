@@ -176,7 +176,10 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Reset Snow Globe's settings?"
-        alert.informativeText = "The tuning, the floating globe's place and size, the activity source and Differentiate without color return to their defaults, and Snow Globe restarts. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
+        // Sparkle keeps its answer about automatic checks among the settings
+        // that the reset removes.
+        let updates = updater == nil ? "" : " whether to check for updates automatically is asked again,"
+        alert.informativeText = "The tuning, the floating globe's place and size, the activity source and Differentiate without color return to their defaults,\(updates) and Snow Globe restarts. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
         alert.addButton(withTitle: "Reset and Restart")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
