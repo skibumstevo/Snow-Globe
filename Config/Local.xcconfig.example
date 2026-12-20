@@ -1,0 +1,11 @@
+// Personal signing settings. Copy this file to Local.xcconfig (same folder)
+// and replace the values with your own. Local.xcconfig is ignored by git.
+//
+// List the signing identities on your Mac with:
+//   security find-identity -v -p codesigning
+// If an expired certificate has the same name as the valid one, use the
+// valid one's 40-character SHA-1 instead of its name.
+
+CODE_SIGN_IDENTITY = Apple Development: Your Name (XXXXXXXXXX)
+DEVELOPMENT_TEAM = YOURTEAMID
+PRODUCT_BUNDLE_IDENTIFIER = com.example.SnowGlobe

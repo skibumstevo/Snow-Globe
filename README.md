@@ -1,409 +1,410 @@
 # Snow Globe
 
-A SwiftUI activity indicator made from Metal particles moving inside a glass sphere. At rest, a broad, gently circulating white cloud touches the glass. Rising effort adds color, sparkle, opposing currents, and collisions. Speech reshapes the particles into an audio waveform. Disconnecting lets them fall and settle at the bottom.
+Snow Globe is a SwiftUI activity indicator: Metal particles moving inside a glass sphere. At rest a calm white cloud circulates against the glass. Rising effort adds color, sparkle, opposing currents and collisions. The library can also reshape the particles into the waveform of speech; the app in this repository has no voice. Disconnecting lets them fall and settle at the bottom.
 
-The package contains the complete animation from the Snow Globe prototype, including its tuned defaults, light appearance, HDR lighting, and reduced bloom at small sizes. The included macOS application is a consumer of the package's public API.
+The globe and its library are by Scott Ryder ([Tessera-Technology/Snow-Globe](https://github.com/Tessera-Technology/Snow-Globe)), under the BSD 3-Clause License. This repository is a fork of it, starting from his release 1.1.0. It adds:
+
+- **A floating desktop globe.** It sits above other windows, is dragged by its sphere, resizes by scroll or pinch, and goes to the center of the screen at full size on a double-click.
+- **Following Claude Code.** The globe can show what the Claude Code sessions on this Mac are doing: a small blue bead for each session at work, which grows into a pulsing amber particle when the session needs you and into a mint one when it has finished. The snow is white meanwhile, and takes color only for a few seconds when something has just happened; while sub-agents are at work, part of the snow in the crossing rings is violet.
+- **A screen saver** that shows what the app's globe shows, installed from the app.
+- **The snow without its glass** (`presentation: .cloud`) and the globe as a plain AppKit view (`SnowGlobeNSView`), which the screen saver uses.
+- **Long running.** The animation clocks are kept as `Double` and sent to the GPU modulo a fixed period, so the globe runs for days without its motion drifting or stopping.
+- **Rest when unseen.** Drawing stops while nobody can see the globe and once disconnected snow has settled.
+- **Context particles that ask for attention** (`emphasis: .attention`).
+- **App comforts:** a menu-bar item, Open at login, remembered settings and launch options that report typing mistakes.
 
 ## Requirements
 
-- **macOS 14+ or iOS/iPadOS 17+**, with a Metal-capable GPU.
-- **Xcode 15+ / Swift tools 5.9+**. The source uses Swift 5 language mode.
-- An HDR/EDR-capable display is needed to see overbright highlights. SDR displays work with available headroom of 1.
-- No third-party dependencies, network connection, microphone permission, or speech voice is required by the package.
-- The **demo's Speak button** uses the separately installed macOS **Jamie (Premium)** voice. This is demo functionality; consumers can feed speech from any audio source.
+- **The library:** macOS 14 or later, or iOS/iPadOS 17 or later, with a Metal GPU. Swift tools 5.9 or later. No third-party dependencies.
+- **The app and the screen saver:** macOS 14 or later. They are built and tested with Xcode 27.3.
+- **Building** needs Xcode's Metal Toolchain component to compile the shaders.
+- An HDR (EDR) display shows highlights above white. Other displays work.
 
-The macOS implementation and GPU regression suite are validated locally. The iOS library is build-checked; touch-device performance and physical iOS HDR appearance still need device evaluation.
+The library is written for iOS as well, but only the Mac side is built and tested here.
 
-## Open and run in Xcode
+## Build, run, test, package
 
-Clone the public repository, then open the included example project:
-
-```sh
-git clone https://github.com/swryder/Snow-Globe.git
-cd Snow-Globe
-open 'Snow Globe.xcodeproj'
-```
-
-Open **`Snow Globe.xcodeproj`** from this directory. Select the **Snow Globe** scheme and **My Mac**, then Run (⌘R). Test (⌘U) runs the package API and production Metal regression checks through the included test target.
-
-The project references the Swift package at `.` as a **local package dependency**. The app compiles only the files in `Examples/SnowGlobeDemo`; it imports `SnowGlobe` and links the package product. There are no copies of the renderer or shaders in the application target.
-
-To work on the library alone, open **`Package.swift`** in Xcode and select the **SnowGlobe** package scheme. The generated package scheme is also visible from the demo project. Select an iOS destination to build the library for iPhone/iPad; the included application target is macOS only.
-
-The checked-in Xcode project is ready to use. `project.yml` is its reproducible [XcodeGen](https://github.com/yonaskolb/XcodeGen) definition; XcodeGen is needed only if you change the project layout and want to regenerate it:
+### Build
 
 ```sh
-xcodegen generate
+./scripts/build.sh MARKETING_VERSION=1.2.0 CURRENT_PROJECT_VERSION=N
 ```
 
-## Add Snow Globe to another application
+N is the build number. This builds a universal Release app (Apple silicon and Intel), with the screen saver inside it, at `build/Build/Products/Release/Snow Globe.app`, then checks its signature. Extra arguments go to `xcodebuild` as build settings. A plain `./scripts/build.sh` works too, but the app then has no version number.
 
-In Xcode, choose **File → Add Package Dependencies…** and enter:
+To run it: `open 'build/Build/Products/Release/Snow Globe.app'`.
 
-```text
-https://github.com/swryder/Snow-Globe.git
-```
+**Signing.** `Config/Signing.xcconfig` signs the app ad hoc ("to run locally"), so it builds on any Mac without a certificate. To sign with your own Apple Development certificate, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and fill in your identity, team and bundle identifier. Git ignores that file, and the build picks it up by itself. Keep the same identity and bundle identifier from build to build: macOS then remembers the app's Screen Recording permission. An ad hoc app is asked again after every rebuild.
 
-Choose **Up to Next Major Version**, starting at **1.1.0**, and add the **SnowGlobe** library product to your app target. The public package can be downloaded without GitHub authentication. Do not add `Sources/` or `Particles.metal` to the app's Compile Sources phase; Swift Package Manager supplies the code and shader resources.
+**The Xcode project.** Open `Snow Globe.xcodeproj` and run the **Snow Globe** scheme on My Mac. The project file is the only description of the project; change it in Xcode or by hand. The app uses the library as a local package (`.`): there is no copy of the renderer or the shaders in the app.
 
-For a Swift package consumer:
+### Test
 
-```swift
-// swift-tools-version: 5.9
-import PackageDescription
-
-let package = Package(
-    name: "MyAppComponents",
-    platforms: [.macOS(.v14), .iOS(.v17)],
-    products: [.library(name: "MyAppComponents", targets: ["MyAppComponents"])],
-    dependencies: [
-        .package(url: "https://github.com/swryder/Snow-Globe.git", from: "1.1.0")
-    ],
-    targets: [
-        .target(name: "MyAppComponents", dependencies: [
-            .product(name: "SnowGlobe", package: "snow-globe")
-        ])
-    ]
-)
-```
-
-The repository's SwiftPM identity is **`snow-globe`**; the library product and Swift import are **`SnowGlobe`**. Releases use semantic version tags. The current release is **`1.1.0`**.
-
-For local development, you can instead use **Add Local…** in Xcode or `.package(path: "../Snow-Globe")` in a consumer manifest. Local package identity follows the lowercased checkout directory name, so adjust the consumer's `package:` argument if you rename that directory. The included example deliberately uses a local dependency on `.` so changes to the library are immediately available in the demo.
-
-## Minimal SwiftUI integration
-
-```swift
-import SwiftUI
-import SnowGlobe
-
-struct AgentActivityView: View {
-    @State private var effort: Float = 0
-    @State private var connected = true
-
-    var body: some View {
-        SnowGlobeView(activity: effort, isConnected: connected)
-            .frame(width: 280, height: 280)
-    }
-}
-```
-
-`activity` is normalized from **0 to 1**. Feed changes directly; the renderer supplies its own smoothing. Medium and large effort changes respond faster, while small changes keep the gentle organic motion. Keep the view's identity stable: repeatedly changing `.id(...)` or removing/reinserting it recreates the simulation and history.
-
-The globe stays circular in a rectangular frame, using about 89% of the shorter dimension. By default it draws its own opaque, theme-matched background. Set `configuration.transparentBackground = true` to clear the area outside the sphere for overlays; use `configuration.opacity` to adjust the glass body from clear (0) to solid (1), while particles and trails retain their own opacity. Keep the containing window at full alpha when supplying a live backdrop so the renderer can composite refraction without a second, undistorted image. Use `.frame(...)` or your layout container to resize it. Below 360 logical points in globe diameter, particle footprints, trail widths, and high-effort emission scale down to keep small globes from turning into white bloom.
-
-## Defaults and controls
-
-All presentation defaults are defined by **`SnowGlobeConfiguration.default`**. The demo initializes its tuning controls from this same configuration. Values are ordinary multipliers or normalized scalars: `0.30` means 30%, `3` means 300%.
-
-| Setting | Default | Supported range / meaning |
-| --- | --- | --- |
-| `activity` (view input) | `0` | `0...1`, idle to maximum effort |
-| `isConnected` (view input) | `true` | `false` drops particles into the bottom of the globe |
-| `contextItems` (view input) | `[]` | Files the agent can see; see [Context files](#context-files) |
-| `appearance` | `.dark` | `.dark`, `.light`, or `.automatic` from SwiftUI color scheme |
-| `shape` | `.disc` | `.disc` or `.ring`; internal particle distribution only |
-| `particleCount` | **10,000** | `10...33_600`; maximum admitted population at full effort |
-| `particleSize` | **1.75×** | `0.5...20` |
-| `idleSpeed` | **4×** | `0.5...4` |
-| `trailLength` | **30%** | `0...1`; normal activity trails |
-| `speakingTrailLength` | **50%** | `0...1`; used only in `.flowing` speech mode |
-| `speechMode` | **`.live`** | Latest detailed waveform; `.flowing` is also available |
-| Live speech trails | **Off** | Automatically forced to zero in `.live` mode |
-| `speechExpression` | **100%** | `0...2`; zero disables speech motion and lighting |
-| `flashFactor` | **300%** | `0...8`; voice illumination with EDR overdrive |
-| `transparentBackground` | **`false`** | Clear outside the sphere for overlays |
-| `glassEffect` | **45%** | `0...1`; optical distortion and grazing reflections, strongest near the rim; zero restores the original image |
-| `opacity` | **100%** | `0...1`; glass body opacity only; zero is clear glass with visible particles |
-| `motionSensitivity` | **100%** | `0...2`; physical movement gain when a `GlobeMotion` input is supplied; zero disables it |
-| Container | **Sphere** | Fixed; the discarded depth/flattening control is not exposed |
-
-Idle uses only part of the particle budget; **10,000 is the full-effort limit**, not a guarantee of 10,000 visible particles at rest. The full simulation capacity remains allocated regardless of the budget slider.
-
-## Physical movement
-
-The macOS test harness enables particle inertia. Drag the floating globe, or drag the containing window when embedded, to stir the snow. Starting, stopping, and changing direction apply force; cruising at a constant speed does not keep adding force. **Motion sensitivity** controls the strength and **Shake globe** supplies a repeatable shake without moving the window. Disconnected snow wakes, tumbles against the curved glass, then settles and sleeps again. Connected AI currents resist the same movement, leaving a lighter physical influence.
-
-Other consumers opt in with a persistent input:
-
-```swift
-@State private var motion = GlobeMotion()
-
-// Inside body:
-SnowGlobeView(isConnected: connected, motion: motion)
-```
-
-Passing `motion` enables automatic macOS window tracking. Leaving it `nil` preserves the existing animation. Keep a separate instance for each independently moving globe. Window changes, significant resizing, long pauses, and large position jumps reset the acceleration filter to avoid artificial jolts. This adds no screen capture work.
-
-The shared input also accepts `motion.update(acceleration:gravity:)` for a future iPhone motion adapter. Coordinates are x right, y up, z toward the viewer. Acceleration excludes gravity and is expressed in globe radii per second squared; gravity is a direction. Acceleration expires after 250 ms without updates, while gravity remains until `reset()`. A device adapter must convert sensor coordinates for the current screen orientation and stop/reset input when inactive. **The iPhone sensor adapter is not wired up in this harness change.**
-
-The `*Range` static properties on `SnowGlobeConfiguration` expose supported tuning ranges. Out-of-range inputs are clamped when delivered to the renderer. Non-finite scalar settings fall back to defaults; a non-finite activity value becomes idle. Mutating a configuration does not immediately clamp its stored public values.
-
-```swift
-var settings = SnowGlobeConfiguration.default
-settings.appearance = .automatic
-settings.particleCount = 6_000
-settings.particleSize = 2
-settings.flashFactor = 4.5
-
-// Use settings in your View body:
-SnowGlobeView(activity: effort, configuration: settings)
-```
-
-Light appearance uses a subtly neutral glass interior, blue idle particles, and saturated active colors. Dark appearance retains white idle particles and a cool-dominant full spectrum at high effort.
-
-## Connection state
-
-Set `isConnected` to `false` when the agent disconnects. The particles already visible fall under gravity, slide against the glass, and settle to rest in a shallow bed. Their sparkle fades. Speech input is ignored during disconnection.
-
-On reconnect, the particles lift back into the current corresponding to `activity`. **Set activity to zero when reconnecting if you want an idle arrival**, as the demo does:
-
-```swift
-func setConnection(_ value: Bool) {
-    effort = 0
-    connected = value
-    if !value {
-        meter.store(.zero, sessionActive: false)
-        // Also stop your own audio playback here if appropriate.
-    }
-}
-```
-
-The package does not open a network connection or stop a consumer's audio player. `isConnected` is a visual state input.
-
-## Context files
-
-When the user drops files into a chat, the globe can show them. Pass the current list as `contextItems`. Each **pending** item appears as a large, vivid particle on its own ring inside the stream. Changing an item to **committed** when the user sends their turn breaks the particle up into the stream: it sheds sparkling fragments in its own color while it shrinks, slowly at first and then in a final crumble, over about 1–1.5 seconds. The fragments carry the file's color and a short trail back into the current, then fade into ordinary particles.
-
-```swift
-@State private var files: [SnowGlobeContextItem] = []
-
-// A file was attached:
-files.append(SnowGlobeContextItem(id: attachment.id))
-
-// The user deleted it before sending: its particle fades out without breaking up.
-files.removeAll { $0.id == deleted.id }
-
-// The user sent the turn: every attached file breaks up into the stream.
-for index in files.indices { files[index].state = .committed }
-
-// Inside body:
-SnowGlobeView(activity: effort, contextItems: files)
-```
-
-- **Pass the whole list on every update.** The globe compares it with the previous list, so rebuilding the view never replays or loses an animation. Use stable, unique ids.
-- **Committed items can be dropped at any time** after the commit; a breakup in progress finishes on its own. An item that first appears already committed gets no particle.
-- **Up to six particles are shown**, each in a different hue spread around the color wheel (green, magenta, amber, cyan, red, blue), assigned so the visible particles stay as far apart in hue as possible. Additional files wait for a free slot; while any are waiting, the newest visible particle is slightly larger. On commit, files beyond six fold into the last breakup, which releases more fragments.
-- **The particle count does not change.** Fragments are existing stream particles: each fades out where it is just before reappearing at the breaking particle. Repeated turns never accumulate extra particles.
-- Large particles follow the trail-length setting like the rest of the stream, rise slightly above SDR white where headroom allows, dim while speech is shown, and fall to rest on the snow when disconnected.
-- A commit is usually paired with an activity increase as the agent starts work; set `activity` as you normally would. The globe does not change it.
-- The view's accessibility value includes the number of attached files, for example "40 percent, 3 files attached".
-
-## Synchronize speech
-
-The package separates **audio playback** from **visualization**. Keep one `SpeechMeter` alive for a globe and supply samples timed to the audio currently being heard. The mailbox uses a lock and can be written from a metering worker without driving SwiftUI updates for every sample. It is not an allocation-free, hard real-time audio callback API; publish from a metering queue or timer, rather than doing file analysis on an audio render thread.
-
-The two public speech types are:
-
-- **`SpeechMeter`** — thread-safe mailbox for level, onset accent, detailed waveform, and session state.
-- **`SpeechEnvelope`** — analyzes a local audio file into loudness/onset samples and detailed signed peak history. It loads the clip into memory; use bounded clips for long recordings.
-
-### File playback example
-
-Analyze each clip off the main thread, then sample using `AVAudioPlayer.currentTime` from a roughly 60 Hz timer while it plays. The relevant integration points are:
-
-```swift
-import AVFoundation
-import SnowGlobe
-
-let meter = SpeechMeter()                 // Retain this; share it with the view.
-let envelope = try SpeechEnvelope(url: audioURL)
-let player = try AVAudioPlayer(contentsOf: audioURL)
-
-// Before starting playback:
-meter.store(.zero, sessionActive: true)
-player.play()
-
-// In your playback timer (about 60 Hz):
-let time = player.currentTime
-meter.store(envelope.sample(at: time),
-            waveform: envelope.waveform(at: time))
-
-// In AVAudioPlayerDelegate completion, cancellation, or Stop:
-meter.store(.zero, sessionActive: false)
-```
-
-Pass the same mailbox to the view:
-
-```swift
-SnowGlobeView(activity: effort, isConnected: connected, speechMeter: meter)
-```
-
-Do not derive visualization timing from when text is generated or when audio is synthesized. Use the playback clock so flashes and waveforms match what is audible. `Examples/SnowGlobeDemo/SpeechController.swift` is a complete example of playback, cancellation, metering, sentence preparation, and error reporting.
-
-### Streaming or custom speech sources
-
-Call:
-
-```swift
-meter.store(SIMD2(level, onsetAccent),
-            waveform: signedPeaks,
-            sessionActive: true)
-```
-
-The input contract is:
-
-| Input | Format |
-| --- | --- |
-| Level | `Float` in `0...1`, perceived speech loudness |
-| Onset accent | `Float` in `0...1`, strength of the current syllable attack |
-| `signedPeaks` | Exactly **512 `SIMD2<Float>` pairs** spanning the latest **0.48 seconds** |
-| Each peak pair | `.x` is a negative minimum in `-1...0`; `.y` is a positive maximum in `0...1` |
-| Array ordering | **Oldest first, newest last**; the renderer presents new audio on the left, aging to the right |
-| Session | `true` for the entire utterance, including sentence gaps; `false` on actual completion or cancellation |
-
-A streaming implementation should maintain a rolling PCM peak buffer and publish this format at the playback position. The included file analyzer extracts signed extrema at approximately 1 ms resolution and uses a causal 3 ms peak window to preserve detail without averaging positive and negative samples away.
-
-Empty or incorrectly sized waveform arrays become 512 zero pairs. Non-finite and out-of-range sample components are sanitized. **Live mode needs actual peak pairs**; a loudness envelope alone cannot provide a recognizable live waveform. For envelope-only sources, select `.flowing` and omit `waveform:`.
-
-Omitting `sessionActive:` preserves the mailbox's previous session state. During a sentence gap, publish silence with the session still active. Explicitly end the session to trigger the fast return to normal motion; the speech influence loses about 90% within 190 ms and is effectively gone within 0.6 seconds. Removing the mailbox from the view also ends the speech animation.
-
-### Live versus flowing speech
-
-**Live (default):** particles hold horizontal stations and move vertically to show the latest 480 ms of signed audio peaks. New waveform data appears at the left and advances to the right. Trails are always off so the waveform remains readable. Flash factor controls the audible syllable lighting.
-
-**Flowing:** particles travel across the front of the sphere through three organic waveform ribbons, with roughly 3.2 seconds of visible envelope history. The return path remains at 1% visibility while speaking. `speakingTrailLength` replaces the normal trail setting, then normal trails return after speech ends.
-
-Voice light uses a short rounded attack and release, independent of the longer waveform history. It pulses with speech rather than following a periodic oscillator. Values above 100% flash factor can emit above SDR white, within display headroom.
-
-## Rendering and resource ownership
-
-`Sources/SnowGlobe/ParticleRenderer.swift` and `Shaders/Particles.metal` remain implementation details. Consumers should use `SnowGlobeView`, `SnowGlobeConfiguration`, `SnowGlobeContextItem`, `SpeechMeter`, and `SpeechEnvelope`.
-
-- Metal compute kernels run a fixed **120 Hz** simulation. Rendering follows the display refresh rate with a bounded catch-up step count.
-- The simulation maintains **33,600 particle slots**, a spatial collision grid, and **256 position-history samples per particle** for curved trails. History alone uses about **131 MiB per globe**. The prototype favors quality; reducing visible count currently does not reduce this allocation.
-- Disc guidance releases nonlinearly above about 40% effort. At 50%, two opposing, perpendicular currents are established, with additional midpoint energy. Higher effort adds more rotating currents, sparkle, and collisions.
-- `rgba16Float`, extended-linear Display P3, and `CAMetalLayer` EDR preserve highlights above SDR white. Headroom follows the current display and can vary with brightness, power, and screen configuration.
-- Shader resources are resolved from **`Bundle.module`**, never `Bundle.main`. Xcode compiles processed Metal resources to the package's `default.metallib`. Command-line SwiftPM copies the source; the loader compiles the same shader source at runtime for that build path.
-- The shader loader does not fall back to a host application's unrelated Metal library. Keep the package resource bundle with any manually copied build products.
-- The SwiftUI bridge retains the renderer through its coordinator and pauses/releases it when dismantled. Hiding a view with opacity alone does not dismantle or pause it.
-
-This is the completed visual prototype, not a performance-tuned low-memory widget. Profile on target devices before displaying many simultaneous globes. The sample's controls allow you to evaluate density, size, trails, and effort at different view sizes.
-
-## Demo controls and command line
-
-The resizable macOS window includes light/dark appearance, simulated connection, **Attach file / Remove / Send** context-file controls, Ring/Disc, activity, particle count, size, idle speed, normal and speaking trails, live waveform, speech expression, flash factor, and a text editor with standard Cut/Copy/Paste commands.
-
-**Free-floating globe** moves the running globe into a draggable, borderless panel above ordinary windows and leaves the controls in a compact window. The **Glass transparency** slider appears in floating mode: 0% is solid glass, 100% is clear glass, and the initial setting is 25%. It changes the glass tint while keeping particle heads, trails, and emission at their normal opacity and brightness. Clear glass remains draggable and retains optical refraction. Turn the toggle off to return the globe to the main window. Activity, appearance, speech, and tuning controls continue to update the same renderer in either mode. Closing the controls quits the app and removes the floating globe.
-
-The **Glass effect** slider bends particles and their trails through the rounded glass wall in either mode. The center stays comparatively clear, and the outer region magnifies and compresses the image. It is an artistic optical approximation, not a physical ray tracer. At zero, refraction is off.
-
-In floating mode, **Enable desktop refraction** requests macOS Screen Recording access if needed. Allow Snow Globe in System Settings, then return to the app; reopen Snow Globe if macOS requests a relaunch. Granted screen access automatically enables desktop refraction whenever the floating globe has a nonzero Glass effect. The panel reports **Desktop refraction is live** only after a usable screen frame arrives; missing permission and capture failures are shown explicitly. Without access, particle refraction and normal transparency still work. Desktop lens strength follows **Glass effect** independently of glass transparency, including at 100% clear.
-
-The app excludes its own globe from a local ScreenCaptureKit display stream to prevent feedback; it captures no audio, saves no frames, and sends nothing over the network. It keeps the latest frame for a moving lens, at up to 30 fps and a maximum 4,096-pixel long edge. Setting Glass effect to Off, docking the globe, or quitting stops the stream. Clear glass keeps the stream running for desktop refraction.
-
-The floating globe handles ordinary mouse-down, drag, and mouse-up events without a modal drag loop. It coalesces screen-coordinate mouse input onto Metal redraws and presents the new window position and refracted pixels in the same Core Animation transaction. Queued events cannot feed an older window position back into the drag; normal presentation resumes after mouse-up. The renderer reprojects the latest captured display image at its own frame rate; dragging across a static desktop does not need a fresh captured frame. For a clear visual check, disconnect the AI so particles settle, then drag the globe over text or straight window edges.
-
-The public `GlassBackdrop` mailbox also accepts a consumer-provided BGRA Display P3 pixel buffer for custom backgrounds; its normalized `updateViewport` rectangle uses a top-left origin. Pass the mailbox as `glassBackdrop:` to `SnowGlobeView`. For a live desktop behind a floating globe on macOS, the library's `DesktopGlassCapture` fills that mailbox: create one, pass its `backdrop` to `SnowGlobeView`, and call `update(window:active:lens:)` when the floating panel is shown or hidden (`lens` is the globe's rectangle in window coordinates when the globe does not fill its window). It follows window moves and display changes, publishes `state` and a `message` for the UI, and never asks for Screen Recording access on its own; call `enable()` from an explicit control, as the demo does. The floating app currently refracts the display containing the globe; while crossing a display boundary, portions outside that display fall back to ordinary transparency until the capture switches.
-
-The demo synthesizes each sentence with `/usr/bin/say -v "Jamie (Premium)"`, plays clips using `AVAudioPlayer`, and prepares subsequent sentences in the background. Stop cancels playback and outstanding synthesis. A missing voice or failed synthesis is reported in the UI. The package itself has no dependency on Jamie, Siri, `/usr/bin/say`, or Natural Language sentence splitting.
-
-Build from Terminal:
-
-```sh
-./scripts/build.sh
-open 'build/Build/Products/Release/Snow Globe.app'
-```
-
-Debug and Release builds use **Apple Development: Scott Ryder (P89GW6LDHS)**, team **2NYQ5ZAM48**. Both build scripts inherit these project settings, and the release script verifies the resulting signature. Keep the same signing identity and bundle identifier (`com.swryder.SnowGlobe`) across rebuilds so macOS can recognize the app's screen-access authorization. The switch from the older ad hoc signature may require one final permission grant. On another developer's Mac, choose their signing identity in both `project.yml` and the Xcode project before building.
-
-Optional preview arguments:
-
-```sh
-open 'build/Build/Products/Release/Snow Globe.app' --args \
-  --preview-activity 1 --particle-limit 10000 --particle-size 1.75
-```
-
-| Argument | Effect |
-| --- | --- |
-| `--preview-activity 0…1` | Initial effort |
-| `--particle-limit 10…33600` | Initial full-effort population limit |
-| `--particle-size 0.5…20` | Initial size multiplier |
-| `--light` | Start in light appearance |
-| `--floating` | Start with the borderless globe and separate controls |
-| `--glass-effect 0…1` | Initial optical strength; zero turns refraction off |
-| `--transparency 0…1` | Initial floating glass transparency; particles remain visible |
-| `--ring` | Start with ring distribution |
-| `--disconnected` | Start with particles falling to the bottom |
-| `--flowing-waveform` | Start with flowing speech instead of live |
-| `--speech-demo` | Speak the default text shortly after launch, if connected |
-| `--speech-log PATH` | Write demo playback statistics |
-| `--window-info PATH` | Write the demo's window identifier and dimensions |
-
-The legacy `--live-waveform` argument is no longer necessary: live is now the package and demo default. The old app-level `--render-check` route has moved into the test target.
-
-## Tests and validation
-
-Run the package tests independently of the app:
+The library's tests, without Xcode's project:
 
 ```sh
 swift test -c release
 ```
 
-Or run the checked-in Xcode project's tests, including its compiled Metal bundle:
+The GPU tests need a Mac with Metal. They write PNG previews and a `validation.json`; set `SNOW_GLOBE_VALIDATION_OUTPUT` to a folder to choose where. One class alone: `swift test -c release --filter NameOfTestClass`.
+
+One class of the app's tests (or the library's), through the Xcode project:
+
+```sh
+xcodebuild -project "Snow Globe.xcodeproj" -scheme 'Snow Globe' -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build test -only-testing:SnowGlobeTests/NameOfTestClass
+```
+
+Everything, the way a release is checked:
 
 ```sh
 ./scripts/validate.sh
 ```
 
-The script builds the demo, runs the Xcode test target, and stores the `.xcresult` under `build/`. GPU tests emit PNG previews and `validation.json`; the test log prints their output directory. For direct SwiftPM runs you can choose a stable location:
+It runs, in order: `scripts/build.sh`; `scripts/check-saver.sh`, which loads the built screen saver the way macOS does, in a stand-in host that shows nothing, and checks that it draws, asks the app what to show and lets go; the same check with `--sandbox`, inside an App Sandbox like the system's; then the whole Xcode test target in Debug, with its result bundle saved as `build/Tests-DATE.xcresult`. The first sandboxed check makes macOS create an empty folder, `~/Library/Containers/local.snowglobe.check-saver`, which can be deleted.
+
+The screen saver's tests work in scratch folders: they never touch the real Screen Savers folder, the real look file or the system's screen saver processes. The library's tests need no speech voice, network or microphone; recorded speech is in `Tests/SnowGlobeTests/Fixtures`. The tests leave no settings files behind: what they save goes to scratch folders, and the window frames AppKit saves for the floating panel's tests are removed afterwards.
+
+### Package
+
+A disk image holds the app and a link to `/Applications`. Opened, its window shows the two side by side as large icons, on a picture of dusk in a snow globe with an arrow from the app to Applications and a line saying to drag it there. The license is inside the app and inside the screen saver.
 
 ```sh
-SNOW_GLOBE_VALIDATION_OUTPUT="$PWD/build/validation" swift test -c release
+./scripts/package.sh
 ```
 
-Tests cover the shipped defaults and input sanitation, mailbox/session semantics, audio analysis, CPU/GPU buffer layout, finite simulation, sphere confinement, organic wall-following currents, particle admission, count and size extremes, adaptive effort changes, curved trails, sparkle, EDR, live speech details, rapid speech completion, disconnect/settling/reconnect, small-size bloom, optical strength, edge-weighted refraction, backdrop color/orientation, moving viewport alignment, transparency after capture loss, unchanged particle/trail color and coverage across glass transparency settings, and context files: slot and hue assignment, overflow, removal, staggered breakups, separate rings, exact fragment counts with an unchanged visible total, trails, and disconnected resting. The full Metal regression is a macOS test and requires a GPU; it reports a skip if Metal is unavailable. The API/audio tests also compile for iOS.
+It takes the app that `scripts/build.sh` built, makes `build/Snow Globe.dmg` from it (replacing an image already there) and checks the image with `hdiutil verify`. It leaves nothing else behind. `hdiutil` warns that the form it uses is deprecated; it still makes the image.
 
-`Tests/SnowGlobeTests/Fixtures/SpeechFixture.aiff` supplies reproducible spoken audio. Tests do not need an installed speech voice, network service, microphone, or audible playback. PNGs are SDR previews and clip HDR highlights; raw linear-light peak measurements are recorded separately.
+The window's look comes from two files kept in `scripts/disk-image/`, which `package.sh` copies into the image, hidden:
 
-## Layout
+- `background.tiff`, the picture, at 720 × 440 and at twice that for sharp displays. `python3 scripts/draw-disk-image-background.py` draws it again; it needs Pillow.
+- `DS_Store`, the Finder's record of how the window looks: its place and size, no toolbar or sidebar, the size of the icons and their names, the picture and where each icon stands. It goes into the image as `.DS_Store`. It holds nothing else: the picture is found by the volume's name and its path inside the volume, and the record has no dates, no volume or disk identifiers and nothing of the Mac that made it. `python3 scripts/make-disk-image-window.py` writes it from the layout's numbers, without the Finder.
 
-```text
-Snow Globe/
-├── Package.swift                     # Reusable SnowGlobe library product
-├── Snow Globe.xcodeproj/             # Demo + tests; local package dependency
-├── project.yml                       # Reproducible XcodeGen definition
-├── Sources/SnowGlobe/
-│   ├── SnowGlobeView.swift            # Public SwiftUI view and platform bridges
-│   ├── SnowGlobeConfiguration.swift   # Defaults, ranges, appearance and modes
-│   ├── ContextParticles.swift         # Context file items and their particle bookkeeping
-│   ├── GlassBackdrop.swift           # Optional image mailbox for optical refraction
-│   ├── DesktopGlassCapture.swift     # macOS live desktop backdrop (ScreenCaptureKit)
-│   ├── SpeechMeter.swift              # Thread-safe live input
-│   ├── SpeechEnvelope.swift           # Optional file audio analyzer
-│   ├── ParticleRenderer.swift        # Internal Metal host and simulation
-│   ├── MetalLibrary.swift             # Package-owned shader loading
-│   └── Shaders/Particles.metal        # Production compute/render kernels
-├── Examples/SnowGlobeDemo/            # Controls, floating panel, local TTS playback
-├── Tests/SnowGlobeTests/              # API checks and production GPU regression
-│   └── Fixtures/                     # Recorded TTS input, test-only resource
-└── scripts/                          # Build and validation entry points
+So making an image needs neither the Finder nor a screen. The two scripts are run only when the window's layout or its picture changes.
+
+### Release
+
+A release is a disk image that another Mac opens without anyone getting around macOS's checks on downloaded software. The app, its screen saver and the image are signed with a Developer ID Application certificate; Apple's notary service checks the app and then the image; and Apple's ticket is stapled to both, so that a copy of the app dragged out of the image opens on a Mac that is offline.
+
+It needs two things, once:
+
+- **The certificate.** In Xcode: Settings › Accounts, the team, Manage Certificates, then + and Developer ID Application. It needs a paid Apple Developer account. The release is signed for the certificate's own team; `Config/Local.xcconfig` gives the bundle identifier, as for any signed build (see Signing).
+- **The notary sign-in**, kept in the keychain under a name of your choosing: `xcrun notarytool store-credentials NAME`. It asks for the Apple Account, the team and an app-specific password (made at account.apple.com) and keeps them in the keychain.
+
+Then one command makes the release:
+
+```sh
+./scripts/release.sh NAME MARKETING_VERSION=1.2.0 CURRENT_PROJECT_VERSION=N
 ```
+
+It builds the app signed for release, sends it to Apple's notary service and waits for the answer, staples the ticket, makes the image with `scripts/package.sh`, signs it, sends it to Apple and staples it in the same way, and checks the result. It stops at the first thing that fails; when Apple refuses a submission it prints Apple's log of it. It uploads the app and the image to Apple and nothing else. The last line gives the image's path, size and SHA-256.
+
+`./scripts/check-release.sh IMAGE` looks at any disk image: every check that `release.sh` ends with, one line each, `ok` or `FAULT`, and an exit status of 1 if there was a fault. Besides the signatures and Apple's tickets, it checks that the image holds the app, the link, the window's picture and the Finder's record and nothing else, that the picture and the record are the repository's, and that the license inside the app and inside the screen saver is the repository's. Its last check loads the screen saver with `scripts/check-saver.sh`, which runs the screen saver's code, so it does that only for an image of your own: one in which nothing else was found wrong, and whose app and screen saver are signed with the Developer ID Application certificate of a team in this Mac's keychain. For any other image it says that the screen saver was not loaded and why, and exits 1: with faults, the image is not fit; without, the check is incomplete. It mounts the image read-only and out of the Finder's sight, and unmounts it again. It uploads nothing and changes nothing; `spctl` and `stapler validate`, which it runs, are macOS's own checks and may consult Apple.
+
+### What is where
+
+- `Sources/SnowGlobe`: the library, with its shaders in `Shaders/Particles.metal`.
+- `Tests/SnowGlobeTests`: the library's tests, including the GPU checks.
+- `Examples/SnowGlobeDemo`: the app. Its tests are in `Examples/SnowGlobeDemoTests` and run only through Xcode.
+- `Examples/SnowGlobeSaver`: the screen saver, `Snow Globe.saver`.
+- `scripts`: `build.sh`, `validate.sh`, `check-saver.sh`, `package.sh`, which makes the disk image, `release.sh`, which makes a release, `check-release.sh`, which checks a disk image, `make-icon.py`, which makes the app icon, and `draw-disk-image-background.py` and `make-disk-image-window.py`, which make the two files in `scripts/disk-image/` that give the disk image's window its look.
+
+## The app
+
+The controls window shows the globe and its controls. **Activity source** chooses what drives the globe. While it is Claude, a key under the line that says what the app sees shows the three signs, Working, Needs you and Finished, with the switch **Differentiate without color** at its end (on a row of its own in a narrow window); the key's help tells the rest. **Free-floating globe** moves the globe into its own panel on the desktop. **Frame rate** (Display, 60, 30) lowers the drawing rate to save power; the snow moves at the same speed. The **Screen saver** line installs the screen saver. Below them are motion sensitivity and **Shake globe**, **Glass effect**, the simulated connection, **Attach file / Remove / Send** for context particles, the effort slider and the particle sliders.
+
+The app keeps a **menu-bar item** (a snowflake): Show Controls, Activity Source, Reset Settings… and Quit, and Update Screen Saver… while the installed screen saver comes from another build (see The screen saver). Closing the controls window does not quit the app. **Open at login** is off until you switch it on; if macOS wants approval, a line says so with a button to System Settings › General › Login Items.
+
+The app remembers its tuning, the floating globe's place and size, the activity source, Differentiate without color once it has been changed in the app, and a **Later** given to the question about updating the screen saver. **Reset Settings…** asks first, then returns all of these to their defaults and restarts the app. It does not change Open at login. An installed screen saver stays installed and goes back to its default look.
+
+### What the globe follows
+
+**Manual:** the sliders and buttons drive the globe. Claude is not read or watched, and what the app had seen of Claude is forgotten.
+
+**Claude:** the globe follows the Claude Code sessions on this Mac. The manual controls then show the live values and cannot be changed. A line under the picker says what the app sees, for example "3 sessions, 1 working, 1 needs you".
+
+- **Working.** The effort rises with the number of streams: `1 − e^(−0.35 × streams)`. Streams are the busy sessions, or the transcripts (sessions and sub-agents) written in the last 10 seconds, whichever is more.
+- **A session at work:** a small blue bead riding the stream, from the first moment the app sees the session working, also for one that was working when the app started. When the session asks you something, its bead grows into the amber particle in place; when it finishes, into the mint one. It fades if the session stops in any other way.
+- **Sessions open, none working:** a calm idle cloud.
+- **A session that needs you** (Claude asks a question or for permission): an amber particle that pulses slowly. It appears at once, even for a session that was already waiting when the app started, and stays as long as the session waits. When you answer and the session works again, the particle breaks up into the stream and a new bead appears for the session. If the turn ends instead (you denied, or interrupted), it stops pulsing and turns mint, a finished particle.
+- **A session that finishes:** a mint particle that does not pulse. It breaks up when the session works again, and a new bead appears; it fades if the session ends or after 30 minutes. Sessions already finished when following starts get no particle.
+- **Quiet.** With no session, or every session idle for 10 minutes and none needing you or finished, the snow settles. While any session needs you or has finished, the globe stays up and calm so its particles stay in view.
+- **Sub-agents at work.** While sub-agents' transcripts are being written, some of the crossing rings (those the snow opens beside its main ring as the effort rises) show half of their grains in violet: as many of those rings, counted from the last to appear, as the sub-agents make up of the streams at work. The main ring stays white. Sessions working alone show no violet, nor does the transcript of a session that has just finished, which still counts for ten seconds. A transcript is a sub-agent's when a folder named `subagents` is on its path; nothing is opened. Sub-agents make no particle and no flurry.
+- **Differentiate without color.** The key under the line shows the three signs: normally a small blue bead, an amber disc and a mint disc. With the switch on, they differ in shape as well: a session that needs you is a solid particle that pulses and sends out a thin ripple about every 1.2 seconds, and one that has finished is an open ring, its middle clear; a session at work is the small bead, as before. The colors stay. Sub-agents at work show only by color, the violet in the crossing rings. The screen saver shows the same. Until the switch is changed in the app it follows the Mac's own setting of that name (System Settings › Accessibility › Display), also when that changes while the app runs; once changed in the app, the app keeps its own choice until Reset Settings.
+- **Six places.** The globe shows six particles at most: those that need you first, then the finished ones, then the beads, the oldest first within each. Sessions at work beyond the free places show only in the snow.
+- **The snow** is white while the globe follows Claude, so that color in it always says something; its speed and density do not change. For five seconds after something has just happened, flecks of the snow take its color and fade back to white: blue when a session starts work (also one beyond the six places), amber when one comes to need you, mint when one finishes. An answer shows nothing but its breakup. What was already so when following began, at launch, when Claude is chosen or when Claude is found again, shows no color. With Manual the snow has its full colors, and the manual controls' file particles their six colors.
+
+The Privacy section says exactly what this reads.
+
+### The floating globe
+
+**Free-floating globe** puts the globe in a borderless panel above ordinary windows, on every Space and beside full-screen apps. The controls stay in their own window. The panel keeps the same globe, so nothing restarts. When the globe was floating at the last quit, the next launch (at login too) shows only the floating globe and the menu-bar item.
+
+- **Drag** the sphere to move it. A press that moves no more than three points is a click, not a drag.
+- **Scroll or pinch** over the sphere to resize it: finger up (or the wheel away) for bigger. Sizes run from 80 points to what fits the screen, and the **Globe size** slider follows. After each swipe the globe keeps hold of the gesture for 1.25 seconds, so the next swipe counts even where the globe has moved out from under the pointer, and the page beneath does not scroll. A click in that moment may be lost.
+- **Double-click** to send it to the center of the screen at full size. Double-click again to send it back to its place and size.
+- **Its spot.** A globe that grows near a screen edge shifts inward to stay on screen, and comes back to exactly the same spot as it shrinks. Dragging sets a new spot.
+- **Glass transparency** sets the glass from solid to clear. **Glass effect** bends the particles, and the desktop behind the globe, through the curved glass. Seeing the desktop through the glass needs Screen Recording permission: press **Enable desktop refraction** to be asked. Without it the globe still bends its own particles.
+
+### The screen saver
+
+The app carries `Snow Globe.saver`: the snow alone, filling the screen, with no glass and no edge. It shows what the app's globe shows: the same effort, the same particles and beads in the same colors, and while the app follows Claude the same white snow with the same flecks of color when something has just happened. Its snow never settles, because settled snow with no glass would leave a black screen; it shows a calm cloud instead. While the app is not running it shows the same calm cloud.
+
+The **Screen saver** line in the controls says whether it is installed. Its button reads **Set Up…**, **Options…** when it is installed, or **Update…** when the installed copy comes from another build. The button opens a panel:
+
+- **Install** copies the screen saver to `~/Library/Screen Savers`.
+- **Update** replaces a copy from another build. The app and the screen saver talk to each other, so they should be of one build.
+- **Remove** moves the installed copy to the Trash.
+- **Size** runs from 100% (the whole cloud fits the screen's height) to 300%; the default is 170%.
+- **Open System Settings** opens the place where you choose it: System Settings › Wallpaper › Screen Saver… on macOS 26 and later, System Settings › Screen Saver before that. The app does not choose the screen saver for you and changes no system setting.
+
+Replacing the app leaves an installed screen saver as it was. So when the app starts and finds one from another build, it asks once whether to update it: **Update Screen Saver** does what Update in the panel does, and **Later** is remembered until the next build of the app, which asks again. Where no screen saver is installed it asks nothing. The update is offered at any time as well: by **Update Screen Saver…** in the snowflake menu, there while the installed copy comes from another build, and by the controls' Screen saver line.
+
+The installer touches one item only, `Snow Globe.saver` in that folder, and only if it is a Snow Globe screen saver and a real folder. Anything else with that name, or a link, is left alone. After installing, updating or removing, the app ends this user's screen saver helper processes (`legacyScreenSaver`), so the next start loads the new copy. A preview showing at that moment goes blank until it is shown again. If System Settings was open, quit and reopen it to see the new entry.
+
+The screen saver takes the globe's shape, particle count, particle size, idle speed, trail length and frame rate. Changes show the next time it starts.
+
+### Launch options
+
+Pass them with `open 'build/Build/Products/Release/Snow Globe.app' --args …`.
+
+| Option | Effect |
+| --- | --- |
+| `--preview-activity 0…1` | Start at this effort |
+| `--particle-limit 10…33600` | Particle limit at full effort |
+| `--particle-size 0.5…20` | Particle size |
+| `--glass-effect 0…1` | Glass effect; 0 is off |
+| `--transparency 0…1` | Floating glass transparency |
+| `--light` | Light appearance |
+| `--ring` | Ring shape instead of disc |
+| `--disconnected` | Start with the snow settled |
+| `--floating` | Start with the floating globe |
+| `--embedded` | Start with the globe in the controls, even if it was floating |
+| `--activity-source manual\|claude` | Start with this source |
+| `--settle-after SECONDS` | Following Claude, settle after this long with nothing at work (default 600) |
+| `--activity-log PATH` | Following Claude, write each second's counts to this file (never ids, names or paths) |
+| `--window-info PATH` | Write the controls window's size and state to this file |
+| `--reset-settings` | Forget every remembered setting before starting |
+
+Options given at launch win over remembered settings. A mistyped option, a missing value or a value that is not a number is reported on standard error and in the system log. Numbers out of range are brought into range.
+
+## The library, for another app
+
+### Adding the package
+
+Add this repository as a Swift package, not Scott's release: his release does not have what this README describes. With a checkout beside your project:
+
+```swift
+dependencies: [.package(path: "../Snow-Globe")],
+targets: [.target(name: "MyApp", dependencies: [.product(name: "SnowGlobe", package: "Snow-Globe")])]
+```
+
+In Xcode, use **File › Add Package Dependencies… › Add Local…**. To add it by URL instead, use this repository's URL. A local package's identity is its folder name, so change `package:` if the folder has another name. Swift Package Manager supplies the code and the shaders; do not add `Sources/` or `Particles.metal` to your app's target.
+
+### The SwiftUI view
+
+```swift
+import SnowGlobe
+
+SnowGlobeView(activity: effort, isConnected: connected)
+    .frame(width: 280, height: 280)
+```
+
+`activity` runs from 0 (idle) to 1 (full effort); the globe smooths it itself. Keep the view's identity stable: changing its `.id(...)` restarts the simulation. The sphere uses about 89% of the shorter side of its frame. Below 360 points across, particles, trails and glow are scaled down so a small globe does not turn into a white blur. `SnowGlobeView` also takes `configuration`, `speechMeter`, `glassBackdrop`, `motion`, `contextItems`, `contextItemsDescription`, `flurries`, `accent`, `isPaused`, `visibility` and `onError`.
+
+Set `isConnected` to `false` when your agent disconnects: the particles fall, slide against the glass and settle. On reconnect they rise into the current for `activity`; set `activity` to 0 first for a calm arrival. `isConnected` is only a picture: the package opens no connection.
+
+### The configuration
+
+`SnowGlobeConfiguration.default` holds the tuned defaults. Each `*Range` static property gives a setting's range; values outside it are clamped when they reach the renderer.
+
+| Setting | Default | Range and meaning |
+| --- | --- | --- |
+| `appearance` | `.dark` | `.dark`, `.light`, or `.automatic` from the color scheme |
+| `shape` | `.disc` | `.disc` or `.ring`, how particles are spread |
+| `particleCount` | 10,000 | 10 to 33,600; the limit at full effort, fewer at rest |
+| `particleSize` | 1.75 | 0.5 to 20 |
+| `idleSpeed` | 4 | 0.5 to 4 |
+| `trailLength` | 0.30 | 0 to 1 |
+| `speakingTrailLength` | 0.50 | 0 to 1; flowing speech only |
+| `speechMode` | `.live` | `.live` waveform or `.flowing` ribbons |
+| `speechExpression` | 1 | 0 to 2; 0 turns off speech motion and light |
+| `flashFactor` | 3 | 0 to 8; voice light, above 1 into HDR headroom |
+| `transparentBackground` | `false` | Clear outside the sphere, for overlays |
+| `glassEffect` | 0.45 | 0 to 1; bending through the glass, strongest near the rim |
+| `opacity` | 1 | 0 to 1; the glass body only, not the particles |
+| `motionSensitivity` | 1 | 0 to 2; how strongly `motion` stirs the snow |
+| `preferredFramesPerSecond` | `nil` | A drawing rate, 30 at least; `nil` follows the display |
+| `presentation` | `.globe` | `.globe`, or `.cloud` for the snow alone on black |
+| `cloudScale` | 1 | 0.5 to 4; the cloud's size relative to the globe |
+| `cloudFadeStart` | 0.30 | 0 to 0.9; where the cloud's outline starts to fade |
+| `snowSaturation` | 1 | 0 to 1; turns the snow's own colors toward the snow's white: 1 is the snow's own colors, 0 leaves every grain white whatever the effort. Context particles, their breakups and flurries keep their colors |
+
+`preferredFramesPerSecond` is a preference: MetalKit draws at the nearest rate the display allows. It does not change how fast the snow moves.
+
+**The cloud.** With `presentation: .cloud` the snow is drawn alone on opaque black, with no glass and no rim. Each particle dims by where it is on screen, from `cloudFadeStart` of the radius out to just inside where the glass would be, so no edge shows. At `cloudScale` 1 the cloud is as large as the globe; above about 1.12 it runs off the view's shorter edges. `appearance`, `transparentBackground`, `glassEffect` and `opacity` do not apply to it.
+
+### Context items
+
+Context items are files your agent can see. Pass the whole list on every update; the globe compares it with the last one.
+
+```swift
+files.append(SnowGlobeContextItem(id: attachment.id))                     // a large particle appears
+files.removeAll { $0.id == deleted.id }                                   // it fades out
+for i in files.indices { files[i].state = .committed }                    // each breaks up into the stream
+SnowGlobeView(activity: effort, contextItems: files)
+```
+
+- Each **pending** item is a large particle on its own ring, up to six, each in its own hue. More wait for a free place.
+- A **committed** item's particle breaks up into sparkling fragments in its color over about a second. Committed items can be dropped at any time; a breakup finishes by itself. The particle count does not change.
+- `emphasis: .attention` makes a pending particle swell to 1.4 times its size and back about once a second. Change it on the same id at any time; the pulse fades in or out.
+- `emphasis: .attentionWithRipple` pulses as `.attention` does, and while the particle is pending a thin ring leaves its edge about every 1.2 seconds and widens as it fades, so that it can be told from a steady particle by more than its swelling.
+- `hue` (0 to 1 around the color wheel) gives a particle a color of its own; without one it takes its place's hue.
+- `form: .bead` makes a particle a small light, about half as wide, in a lighter and brighter shade of its hue.
+- `form: .ring` makes a particle an open ring: its light in a band at its edge, its middle clear.
+- Change the hue or the form on the same id while the item is pending, and the particle eases into it in about 0.4 seconds, size and color together. A particle that is breaking up or fading keeps the look it had.
+- Use stable, unique ids. The view's accessibility value counts the attached files, unless the host says what its items are with `contextItemsDescription`.
+- The globe considers the first `SnowGlobeContextItem.maxListed` (64) items of a list, and no item whose id is longer than `SnowGlobeContextItem.maxIDLength` (256) bytes of UTF-8. What it does not consider is as if it were not listed: it gets no particle and is not counted. So the particles' bookkeeping and the work of each frame stay within a fixed bound whatever the list; a new list costs one comparison with the last.
+
+### Flurries
+
+A flurry is a passing sign that something has just happened: for five seconds part of the snow takes its hue and fades back to its own color. List flurries as you list context items, by name and hue, and pass the whole list on every update.
+
+```swift
+flurries.append(SnowGlobeFlurry(id: "event-\(number)", hue: 0.42))   // part of the snow turns mint for a moment
+SnowGlobeView(activity: effort, contextItems: files, flurries: flurries)
+```
+
+- A flurry begins when the globe is first given its name and lasts `SnowGlobeFlurry.duration` (5 seconds), whatever the list says afterwards. A name that stays listed does not begin again, but one dropped and listed again may, so give no name twice; drop a flurry from the list once its time is over.
+- `saturation` (0 to 1) is how deep its color is; without one it is `SnowGlobeFlurry.defaultSaturation`, 0.6.
+- The globe shows two at a time; a third takes the older one's place.
+- A globe made while a flurry is listed begins it then. `SnowGlobeNSView` takes the same list as its `flurries` property.
+- The globe considers the last `SnowGlobeFlurry.maxListed` (16) flurries of a list, the newest when the list runs from oldest to newest, and none whose id is longer than `SnowGlobeFlurry.maxIDLength` (256) bytes of UTF-8; what it does not consider is as if it were not listed. It tracks no more than those and the two newest still running, so its bookkeeping and the work of each frame stay within a fixed bound whatever the list; a new list costs one comparison with the last.
+
+### Accents
+
+An accent marks a share of the activity as being of a second kind. The snow circulates in a main ring and, as the activity grows, in up to four crossing rings. The crossing rings that carry the accent's share, counted from the last one to appear, show part of their grains in a pale shade of its hue; the main ring never does.
+
+```swift
+SnowGlobeView(activity: effort, accent: SnowGlobeAccent(hue: 0.76, share: 0.5))   // half of the activity, in violet
+```
+
+- `share` runs from 0 to 1. With a share of 0, or at an activity too low for crossing rings, nothing shows.
+- Pass the accent as it is on every update, and nil when there is none; a change of the share eases in over about a second. `SnowGlobeNSView` takes it as its `accent` property.
+
+### Speech
+
+Keep one `SpeechMeter` per globe and feed it samples timed to the audio being heard, not to when text is made. `SpeechEnvelope` analyzes a local audio file of at most five minutes (`SpeechEnvelope.maximumDuration`) that fills at most 128 MiB once decoded (`SpeechEnvelope.maximumDecodedBytes`, enough for five minutes of 48 kHz stereo); it throws for a longer or larger file before reading any of its audio. Here `player` is an `AVAudioPlayer` playing it:
+
+```swift
+let meter = SpeechMeter()
+let envelope = try SpeechEnvelope(url: audioURL)
+meter.store(.zero, sessionActive: true)                       // before playback starts
+meter.store(envelope.sample(at: player.currentTime),          // about 60 times a second
+            waveform: envelope.waveform(at: player.currentTime))
+meter.store(.zero, sessionActive: false)                      // on completion or cancel
+SnowGlobeView(activity: effort, speechMeter: meter)
+```
+
+For another source, call `meter.store(SIMD2(level, onsetAccent), waveform: peaks, sessionActive: true)`. Level and onset accent run from 0 to 1. `peaks` is exactly 512 `SIMD2<Float>` pairs spanning the latest 0.48 seconds, oldest first: `.x` is the minimum (−1 to 0), `.y` the maximum (0 to 1). Keep the session active through pauses between sentences, and end it when speech really ends. The **live** mode needs real peaks; for a loudness-only source use `.flowing` and leave out `waveform:`. Release 1.1.0 (the git tag `1.1.0`) has a complete example in `Examples/SnowGlobeDemo/SpeechController.swift`.
+
+### Motion
+
+```swift
+@State private var motion = GlobeMotion()
+SnowGlobeView(isConnected: connected, motion: motion)
+```
+
+With `motion`, moving the window on macOS stirs the snow: starting, stopping and turning push it; a steady glide does not. `motion.shake()` gives a repeatable shake. `motion.update(acceleration:gravity:)` takes device motion (x right, y up, z toward the viewer; acceleration in globe radii per second squared, without gravity). Keep one `GlobeMotion` per globe. Without it the globe ignores motion.
+
+### The floating panel (macOS)
+
+```swift
+let capture = DesktopGlassCapture()
+let host = NSHostingView(rootView: SnowGlobeView(activity: activity, configuration: settings,
+                                                glassBackdrop: capture.backdrop))
+let panel = FloatingSnowGlobePanel(options: .init(size: 360, appearsOnAllSpaces: true,
+                                                  frameAutosaveName: "Globe"), capture: capture)
+panel.desktopRefraction = true
+panel.userDidResize = { size in model.globeSize = size }   // store it; setting it back is safe
+panel.show(host, beside: controlsWindow)
+```
+
+`Options` holds `size` (64 to 3,000 points), `level`, `appearsOnAllSpaces`, `frameAutosaveName` (save the place in UserDefaults and restore it) and `gestureSizeRange` (the sizes a scroll, pinch or double-click may reach, also limited to `largestSize`, what fits the screen). The panel provides the drag, scroll, pinch and double-click described under *The floating globe*. `userDidResize` reports each size the user chose, once; sizes set through `options` are never reported. `hide()` takes the panel off screen; moving the same hosting view between the panel and a window keeps the globe's history.
+
+`DesktopGlassCapture` fills the backdrop with the desktop under the panel. It never asks for Screen Recording by itself: call `enable()` from a control the user presses. Its `state` and `message` say how it stands. `GlassBackdrop` also takes your own BGRA Display P3 pixel buffers.
+
+### The AppKit view (macOS)
+
+`SnowGlobeNSView` is the same globe for hosts that are not SwiftUI, with the same inputs as properties. `invalidate()` stops it and frees its renderer (about 140 MB) at once.
+
+```swift
+let globe = SnowGlobeNSView(frame: bounds, activity: 0.3, configuration: settings, visibility: .presentation)
+```
+
+`visibility` (also on `SnowGlobeView`) says how the globe tells whether anybody can see it: `.window` (the default) trusts the window's reports and pauses while it is covered; `.presentation` asks Core Animation whether its frames reach a screen and reports it, but goes on drawing either way, since the report can be wrong (on a busy Mac the confirmations can stay away from frames that are shown); `.unchecked` does not ask. Under `.presentation`, `isUnseen` is true after two seconds with no frame confirmed, `onUnseenChange` reports each change, and `frameCounts` gives the frames drawn, confirmed on screen and reported not shown. What an unseen globe means is the host's to decide.
+
+### How it renders
+
+- The simulation runs at a fixed 120 steps a second on the GPU; drawing follows the display.
+- The globe stops drawing and simulating while `isPaused` is true, while nobody can see it, while the screens sleep, and while disconnected snow lies settled. Resuming does not jump.
+- Each globe keeps 33,600 particle slots with 256 history samples each for curved trails, about 140 MB in all, whatever `particleCount` is. Profile before showing many globes.
+- Highlights above white use `rgba16Float` and extended-linear Display P3 on displays with headroom.
+- Shaders load from the package's own bundle (`Bundle.module`). Keep that bundle with the app.
+
+## Privacy
+
+Nothing in Snow Globe sends anything off the Mac: the app, the screen saver and the library contain no network code.
+
+**Following Claude** (only while **Activity source** is **Claude**) reads two things:
+
+- **The status files `~/.claude/sessions/*.json`.** Other files in that folder (such as `.key` files) are listed by name and never opened. Only regular files of at most 64 KiB are read. A link in place of a status file is not followed; the sessions folder itself may be reached through a link. Each status file is parsed whole; it also holds things like the session's working folder and name. Five fields are used: `pid`, `sessionId`, `status`, `statusUpdatedAt` and `procStart`, plus the file's modification time. `status` has three known values, `busy`, `idle` and `waiting`. Beside `waiting`, Claude writes a `waitingFor` field saying why; it can hold a command or a file path, so it is never used or kept. Nothing else from the file is kept past that reading, shown or logged.
+- **Which transcripts were written recently.** Under `~/.claude/projects`, FSEvents reports the path of every changed file. Only `.jsonl` paths are kept, in memory, for at most about 11 seconds of the Mac's awake time, and all of them are forgotten at once when the source is switched to Manual. Of these paths two numbers are used: how many there are, and how many have a folder named `subagents` on them, which makes a transcript a sub-agent's.
+
+For each status file, the app asks macOS whether its process is running and when it started (so that a reused process id is not taken for the session). A process this user may not signal belongs to someone else and is not counted. The session id is used only to follow one session over time; it is never shown or logged. The names of unreadable files are never shown or logged; the summary line gives only their number.
+
+It never opens, reads or parses a transcript, writes nothing under `~/.claude` and changes no Claude setting. These files are internal to Claude Code and may change without notice. The app tolerates a missing folder, missing or renamed fields, unreadable files and unknown `status` values: an unknown value counts as working only if its file changed in the last 10 seconds, and a file with no `status` yet is a session starting. The summary line shows what the app sees, so a change of format shows rather than failing silently. If the transcript folder cannot be watched, the summary line says so and the app tries again after 5 seconds, then less often, at most every 2 minutes. Claude Code's documented hooks would be the supported alternative; they would need a change to Claude's settings.
+
+**What the app tells its screen saver.** The app listens at all times for a screen saver that asks. For as long as a screen saver has a cloud that draws and the displays are awake, it posts a distributed notification with no content every two seconds. While the app hears these, it answers with what its globe shows, whatever the activity source: the effort (0 to 1), whether the snow is up, how strongly the snow's own colors show (0 to 1), and for each particle the app's own name for it (such as `claude-3`), whether it was answered, its emphasis (`normal`, `attention` or `ripple`), its hue and its form (`large`, `bead` or `ring`); for each flurry the app's own name for it, its hue and its saturation; and, while sub-agents are at work, the accent's hue and share. No session ids, no paths, no text from Claude, at most sixteen particles and at most four flurries. The message carries its version, 5. After six seconds without a question the app falls silent. The app and a screen saver from different builds do not understand each other's messages; the screen saver then shows its calm cloud until it is updated. While it is asked, the app keeps itself out of App Nap so that its reading of Claude keeps up; this keeps neither the Mac nor its display awake. Its own globe, behind the screen saver, stops drawing and stops capturing the desktop meanwhile (on macOS 14 and 15 the small preview in System Settings asks too, so the globe also stops while that preview shows). It starts again when the screen saver is dismissed: the system's notices that a session is over end the watch at once, and without them it ends by itself after six seconds.
+
+Distributed notifications are open to every program that runs as the same user on this Mac. Any of them can hear the answer, **and any of them can ask for it and will be answered**: the app cannot tell a screen saver from another program that says it is watching. Such a program learns how many Claude sessions are at work, what share of the work is sub-agents', and when sessions finish or wait for you. It needs no permission for that. Answering only while a system screen saver helper runs would narrow this, but the app would then depend on recognizing those helpers.
+
+Such a program can also post what the app and the screen saver listen for:
+
+- **That it is watching.** The app then holds its own globe still and stays out of App Nap, as it does for a screen saver, for as long as the program goes on posting.
+- **A state of its own.** A screen saver that is showing draws it as it would the app's answer, until the next message, or for six seconds if none follows. Only what passes the checks on every message is drawn: the length, the version, at most sixteen particles and four flurries, and every number brought into its range.
+- **The system's notices that a screen saver session is over**, `com.apple.screensaver.willstop` and `com.apple.screensaver.didstop`. A screen saver that is showing freezes its cloud and, two seconds later, goes black until its next session (the small preview in System Settings on macOS 14 and 15 goes on).
+
+Nothing in a distributed notification says who posted it, so none of these can be told from the real ones; the screen saver's sandbox leaves it no other way to hear the app. None of them reads anything, unlocks anything or reaches past the lock screen, and none goes beyond what any program running as you can already do: end the app or the screen saver's helper outright, or replace the screen saver in `~/Library/Screen Savers`.
+
+**The desktop behind the glass.** The floating globe shows the desktop through its glass only with macOS Screen Recording permission, which the app asks for only when you press **Enable desktop refraction**. It captures only while the globe floats with Glass effect above zero, and pauses while the globe is paused or its snow is resting. It captures the display under the globe, leaving out the globe's own window, at up to 30 frames a second and at most 4,096 pixels on the long edge. It captures no audio, keeps only the latest frame in memory, saves nothing and sends nothing.
+
+**The screen saver** reads one file and nothing else: `~/Library/Application Support/Snow Globe/ScreenSaver.json`, its look. The app writes it only while a Snow Globe screen saver is installed. Only a regular file of at most 64 KiB is read; a link in its place is not followed, and anything else there gives the default look. It holds only numbers and switches: size, shape, particle count, particle size, idle speed, trail length, frame rate, and `checksPresentation` (see Troubleshooting). Reset Settings removes it. The screen saver writes nothing, captures nothing and does not read Claude.
+
+**The system log.** The app writes a line when a screen saver starts or stops watching: the effort as a percentage, the number of particles, whether the snow is up, and how many answers were sent in how many seconds. The screen saver writes a line when the app starts or stops answering, and, under category `screensaver`, what its check saw: when none of a cloud's frames is being confirmed on screen, with the frames drawn, confirmed and reported not shown; whether another of its views is then tried or the cloud draws on; after how long a frame is confirmed again; and, when a session ends, how long the cloud was up, the same three counts and how many times it went unseen. Only the first three times a cloud goes unseen are written; later ones are counted in the last line. They are marked public so they can be read: `/usr/bin/log show --last 1h --predicate 'subsystem == "SnowGlobe"'`. Launch option mistakes go to the log under the app's bundle identifier, category `launch`.
+
+**Other files.** The app keeps its settings in its own preferences. The files named by `--activity-log` and `--window-info` are written only when those options are given.
 
 ## Troubleshooting
 
-**Blank globe or initialization error:** use a Metal-capable device and verify the `SnowGlobe` resource bundle is present. The view displays an initialization error and optionally calls `onError` on the main queue. GPU command errors are logged by the renderer.
+**The build fails compiling shaders.** Install Xcode's Metal Toolchain: `xcodebuild -downloadComponent MetalToolchain`.
 
-**No HDR sparkle:** confirm the window is on an EDR-capable display with available headroom. An SDR screenshot cannot reproduce XDR peaks. Small globes deliberately reduce sustained glow.
+**`swift test` fails before compiling, naming a Metal toolchain folder that does not exist.** Delete `.build/out/Intermediates.noindex/XCBuildData` and run it again.
 
-**Voice light but no detailed live waveform:** publish all 512 signed peak pairs aligned to the playback clock, or switch to `.flowing` for an envelope-only source.
+**A blank globe or an initialization error.** The Mac needs a Metal GPU, and the package's resource bundle must be inside the app. `onError` receives the error.
 
-**Particles keep speaking after audio ends:** publish `meter.store(.zero, sessionActive: false)` from completion and cancellation callbacks. Pauses deliberately preserve speech mode while the session remains active.
+**No HDR sparkle.** The window must be on an HDR display with headroom. A screenshot cannot show it.
 
-**Reconnection returns to high effort:** reset the consumer's activity to zero on reconnect if the desired state is idle.
+**The screen saver is not in System Settings' list.** Quit System Settings and open it again.
 
-**Project file changes after adding files:** regenerate with `xcodegen generate`. SwiftPM discovers library source files automatically; the XcodeGen spec defines the app and test source folders.
+**A few seconds in, the screen saver's cloud starts afresh, once or twice.** On a system that keeps several views of the screen saver, its check may have taken a view that is shown for one that is not, and tried another. Set `"checksPresentation": false` in its look file; the newest view then draws.
+
+**Desktop refraction is asked for after every build.** The app is signed ad hoc. Sign it with your own identity (see Signing). macOS also asks once when a copy signed with another certificate replaces the installed one.
+
+**`log show` says "too many arguments".** In zsh, `log` is a built-in command. Use `/usr/bin/log`.
+
+**Speech keeps going after the audio ends.** Store `meter.store(.zero, sessionActive: false)` on completion and on cancel.
 
 ## License
 
-Snow Globe is licensed under the [BSD 3-Clause License](LICENSE) (`BSD-3-Clause`). Copyright (c) 2026, swryder. See the license file for the full terms.
+Snow Globe is under the [BSD 3-Clause License](LICENSE): Copyright (c) 2026, swryder, and, for what this fork adds, Copyright (c) 2026, Stephen Perry. The license travels inside the app and inside the screen saver.

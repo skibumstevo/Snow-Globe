@@ -9,6 +9,8 @@ enum SnowGlobeMetalLibrary {
         }
         // Command-line SwiftPM copies Metal source instead of invoking the Metal
         // build rule. Compile that same source so swift test exercises real kernels.
+        // This path loads Particles.metal only: splitting the shader into several
+        // files would need this loader to compile all of them.
         guard let url = Bundle.module.url(forResource: "Particles", withExtension: "metal") else {
             throw RendererFailure.unavailable("SnowGlobe shader resources are missing from the package bundle.")
         }

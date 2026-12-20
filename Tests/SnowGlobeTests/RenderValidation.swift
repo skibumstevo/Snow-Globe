@@ -7,6 +7,7 @@ import simd
 
 /// Run the exact production kernels offscreen for reproducible visual inspection
 /// and numerical checks. PNG previews are SDR; HDR peaks are recorded separately.
+@MainActor
 enum RenderValidation {
     private static func floatFromHalf(_ bits: UInt16) -> Float {
         let sign = UInt32(bits & 0x8000) << 16
@@ -26,7 +27,7 @@ enum RenderValidation {
 
     static func run(directory: String, speechAudioURL: URL) throws {
         try require(MemoryLayout<Particle>.stride == 64, "Particle CPU/GPU layout mismatch")
-        try require(MemoryLayout<Uniforms>.stride == 240, "Uniform CPU/GPU layout mismatch")
+        try require(MemoryLayout<Uniforms>.stride == 304, "Uniform CPU/GPU layout mismatch")
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         // Keep established visual regressions at their reference settings.
@@ -113,6 +114,9 @@ enum RenderValidation {
                 try require((state["visibleByCurrent"] as! [Int]).dropFirst().allSatisfy { $0 == 0 }, "Extra idle currents are visible")
                 try require((state["meanEnergy"] as! Float) < 0.001, "Idle particles gained color")
                 let extent = state["verticalExtent"] as! [Float]
+                // "> 1.2" holds near the start of a run, where this regression
+                // measures it, not at any time: the idle extent varies with the
+                // clocks' reading (1.02 at 3,100 s, 1.15 at 4,400 s).
                 try require(extent[1]-extent[0] > 1.2, "Idle cloud failed to occupy the globe vertically")
                 try require((state["aboveEquator"] as! Int) > 300, "Idle cloud is still concentrated at the bottom")
                 try require((state["meanSpeed"] as! Float) < 0.13, "Idle cloud lost its gentle pace")
@@ -1118,6 +1122,649 @@ enum RenderValidation {
         _ = try snapshot(renderer,url: output.appendingPathComponent("context-six.png"),width: 600,height: 600)
         try advance(1.5)
         _ = try snapshot(renderer,url: output.appendingPathComponent("context-six-later.png"),width: 600,height: 600)
+    }
+
+    /// A large amber particle and a blue bead, each alone in its own globe at
+    /// the same place and moment, drawn on the dark glass without the snow and
+    /// read back. Each one's lit pixels have the hue of its color as the
+    /// shader's color function makes it, and the bead is about 0.55 of the
+    /// large particle's width. The bead was amber and large first, so that its
+    /// large form keeps amber's hue beneath it: drawn without its bead amount it
+    /// would be amber, not blue. In the light appearance a blue bead is darker
+    /// at its core than the snow's blue body around it.
+    static func checkContextColors(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        /// What the read-back shows of one particle: the mean hue of its lit
+        /// pixels, its root-mean-square radius in pixels and how many pixels it lights.
+        struct Seen { let hue: Float, radius: Float, litPixels: Int }
+        func draw(_ items: [SnowGlobeContextItem], name: String) throws -> (seen: Seen, expectedHue: Float, body: SIMD3<Float>) {
+            let renderer = try ParticleRenderer()
+            func advance(_ seconds: Double) throws {
+                let steps = Int(seconds / Double(ParticleRenderer.fixedStep))
+                for start in stride(from: 0, to: steps, by: 8) {
+                    guard let command = renderer.queue.makeCommandBuffer() else {
+                        throw RendererFailure.unavailable("Validation command allocation failed")
+                    }
+                    for _ in start..<min(start+8,steps) { renderer.step(command: command) }
+                    command.commit()
+                    command.waitUntilCompleted()
+                    if let error = command.error { throw error }
+                }
+            }
+            func hideSnow() {
+                // The renderer swaps its particle buffers as it steps: take the current one.
+                let snow = renderer.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+                for id in 0..<ParticleRenderer.particleCount { snow[id].position.w = 0 }
+            }
+            hideSnow()
+            let glass = try snapshot(renderer,url: output.appendingPathComponent("\(name)-glass.png"),width: width,height: height,
+                                     trailLength: 0,retainLinearPixels: true).linearPixels!
+            for item in items {
+                renderer.targetContextItems = [item]
+                try advance(1.5)
+            }
+            hideSnow()
+            let drawn = try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),width: width,height: height,
+                                     trailLength: 0,retainLinearPixels: true).linearPixels!
+            // What the particle adds to the glass, pixel by pixel.
+            var weights = [Float](repeating: 0,count: width*height)
+            var lit = 0
+            // Hues averaged around the wheel, each pixel weighted by its chroma.
+            var hueVector = SIMD2<Float>.zero
+            for pixel in 0..<width*height {
+                let rgb = SIMD3(drawn[pixel*4],drawn[pixel*4+1],drawn[pixel*4+2])
+                let added = rgb-SIMD3(glass[pixel*4],glass[pixel*4+1],glass[pixel*4+2])
+                weights[pixel] = max(0,added.sum())
+                guard added.max() > 0.05 else { continue }
+                lit += 1
+                let chroma = rgb.max()-rgb.min()
+                let angle = 2*Float.pi*hue(of: rgb)
+                hueVector += chroma*SIMD2(cos(angle),sin(angle))
+            }
+            let meanHue = atan2(hueVector.y,hueVector.x)/(2*Float.pi)
+            // Spread about the center of what was added: its root-mean-square
+            // radius, which scales with the particle and not with its brightness.
+            let total = weights.reduce(0,+)
+            var center = SIMD2<Float>.zero
+            for pixel in 0..<width*height { center += weights[pixel]*SIMD2(Float(pixel%width),Float(pixel/width)) }
+            center /= max(total,1e-6)
+            var spread: Float = 0
+            for pixel in 0..<width*height {
+                let d = SIMD2(Float(pixel%width),Float(pixel/width))-center
+                spread += weights[pixel]*simd_length_squared(d)
+            }
+            // The look the CPU handed the shader, through the color function's formula.
+            guard let entry = renderer.contexts.entries.first else { throw RendererFailure.unavailable("The particle was not shown") }
+            let color = simd_mix(hsv(entry.largeHue,0.82,1),hsv(entry.beadHue,0.70,1)*1.15,SIMD3(repeating: entry.beadAmount))
+            let body = renderer.contextBodies.contents().bindMemory(to: ContextBody.self,capacity: ContextParticles.slotCount)[0].position
+            return (Seen(hue: meanHue < 0 ? meanHue+1 : meanHue,
+                             radius: sqrt(spread/max(total,1e-6)),litPixels: lit),
+                    hue(of: color),SIMD3(body.x,body.y,body.z))
+        }
+        let amber = SnowGlobeContextItem(id: "a",hue: 0.10)
+        let large = try draw([amber,amber],name: "context-large-amber")
+        let bead = try draw([amber,SnowGlobeContextItem(id: "a",hue: 0.60,form: .bead)],name: "context-bead-blue")
+        print("Context colors: large \(large), bead \(bead)")
+        try require(simd_distance(large.body,bead.body) < 1e-4,"The two globes did not put their particles at the same place")
+        func gap(_ a: Float,_ b: Float) -> Float { let d = abs(a-b); return min(d,1-d) }
+        for (name,drawn) in [("large",large),("bead",bead)] {
+            try require(drawn.seen.litPixels > 50,"The \(name) particle lit only \(drawn.seen.litPixels) pixels")
+            try require(gap(drawn.seen.hue,drawn.expectedHue) < 0.04,
+                        "The \(name) particle's hue is \(drawn.seen.hue), its color's \(drawn.expectedHue)")
+        }
+        let widths = bead.seen.radius/large.seen.radius
+        try require(widths > 0.50 && widths < 0.60,"The bead is \(widths) of the large particle's width")
+        try require(bead.seen.litPixels < large.seen.litPixels/2,"The bead lit \(bead.seen.litPixels) pixels, the large particle \(large.seen.litPixels)")
+
+        // A blue bead in the light appearance, over the idle snow. Its center
+        // is that of the pixels it changes, drawn alone on the glass, and its
+        // core those within 4 pixels of it; the snow's body around it, the
+        // pixels within 40 that the snow changes and the bead does not. Of
+        // each, the mean luminance in the whole picture.
+        let light = try ParticleRenderer(initialDark: 0)
+        func hideLightSnow() {
+            let snow = light.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+            for id in 0..<ParticleRenderer.particleCount { snow[id].position.w = 0 }
+        }
+        func lightFrame(_ name: String) throws -> [Float] {
+            try snapshot(light,url: output.appendingPathComponent("\(name).png"),width: width,height: height,
+                         trailLength: 0,retainLinearPixels: true).linearPixels!
+        }
+        hideLightSnow()
+        let lightGlass = try lightFrame("context-bead-light-glass")
+        light.targetContextItems = [SnowGlobeContextItem(id: "a",hue: 0.60,form: .bead)]
+        try TestGPU.advance(light, steps: Int(1.5/Double(ParticleRenderer.fixedStep)))
+        let whole = try lightFrame("context-bead-light")
+        hideLightSnow()
+        let alone = try lightFrame("context-bead-light-alone")
+        func rgb(_ pixels: [Float],_ pixel: Int) -> SIMD3<Float> { SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2]) }
+        func luminance(_ rgb: SIMD3<Float>) -> Float { simd_dot(rgb,SIMD3(0.2126,0.7152,0.0722)) }
+        func changed(_ pixels: [Float],_ pixel: Int) -> Bool { simd_length(rgb(pixels,pixel)-rgb(lightGlass,pixel)) > 0.05 }
+        let beadPixels = (0..<width*height).filter { changed(alone,$0) }
+        let center = beadPixels.reduce(SIMD2<Float>.zero) { $0+SIMD2(Float($1%width),Float($1/width)) }/Float(max(1,beadPixels.count))
+        let snowPixels = (0..<width*height).filter { pixel in
+            simd_distance(SIMD2(Float(pixel%width),Float(pixel/width)),center) < 40 && !changed(alone,pixel) && changed(whole,pixel)
+        }
+        let corePixels = beadPixels.filter { simd_distance(SIMD2(Float($0%width),Float($0/width)),center) <= 4 }
+        func meanLuminance(_ pixels: [Int]) -> Float { pixels.reduce(0) { $0+luminance(rgb(whole,$1)) }/Float(max(1,pixels.count)) }
+        let coreLuminance = meanLuminance(corePixels), snowLuminance = meanLuminance(snowPixels)
+        print("Bead in the light appearance: \(beadPixels.count) pixels, its core's luminance \(coreLuminance) over \(corePixels.count), the snow's around it \(snowLuminance) over \(snowPixels.count)")
+        try require(corePixels.count > 30 && snowPixels.count > 200,
+                    "The bead's core has \(corePixels.count) pixels, the snow around it \(snowPixels.count)")
+        try require(coreLuminance < snowLuminance*0.8,
+                    "In the light appearance the bead's core is \(coreLuminance) bright, the snow's body around it \(snowLuminance)")
+        try checkContextRingsAndRipples(in: output)
+    }
+
+    /// Rings and ripples, each particle in a globe of its own on the glass
+    /// without the snow, all at the same place and moment. What a particle
+    /// changes is measured pixel by pixel against the bare glass, and its
+    /// profile is that change averaged over rings one pixel wide about the
+    /// center of the particle drawn alone.
+    ///
+    /// - A ring is dark in its middle (within 2 pixels of its center) and lit
+    ///   in its band: its middle changes less than a quarter as much as its
+    ///   brightest ring of pixels, where a large particle changes most in the
+    ///   ring of pixels at its center.
+    /// - At a clock reading where the ripple is half way out (phase 0.29: 2
+    ///   core radii of its reach of 3), a particle with the ripple lights
+    ///   pixels on a thin circle beyond its body that the same particle with
+    ///   plain attention does not: at least 150 pixels changed by more than
+    ///   0.03 between the two, their mean distance from the center more than
+    ///   1.6 times the particle's half-light radius (about its core radius),
+    ///   spread by less than a fifth of it.
+    /// - Each of those is drawn beside a ring, so that the rings' pipeline draws
+    ///   both: there, a large particle without a ring or a ripple is drawn as
+    ///   beside a large one (no pixel of it differs by more than 0.02), and one
+    ///   with plain attention shows no ripple.
+    /// - With the longest trails, a ring's middle (within 0.6 of its band's
+    ///   radius) changes as much as the same ring's drawn without a trail,
+    ///   to within 0.02: its own trail is cleared there. And a plain particle
+    ///   beside a ring, with its trail, is drawn as beside a large one (no
+    ///   pixel differs by more than 0.02): its trail is not cleared.
+    /// - In the light appearance the ring's middle shows the globe behind it:
+    ///   it changes less than a quarter as much as a large particle's center.
+    static func checkContextRingsAndRipples(in output: URL) throws {
+        let width = 600, height = 600
+        // The ripple's phase as the shader takes it: the clock over its period,
+        // rounded to whole cycles per ShaderClock.period.
+        let cycles = (ShaderClock.period/1.2).rounded()
+        func ripplePhase(_ renderer: ParticleRenderer) -> Double {
+            let t = Double(ShaderClock.gpuTime(renderer.simulationTime))
+            let turns = t*cycles/ShaderClock.period
+            return turns-turns.rounded(.down)
+        }
+        /// The globe drawn with `items` given together, after 1.5 s and then
+        /// single steps up to the ripple's phase 0.29: the change from the bare
+        /// glass at each pixel, and where the first particle is.
+        func draw(_ items: [SnowGlobeContextItem], dark: Float, name: String,
+                  trailLength: Float = 0) throws -> (change: [Float], body: SIMD3<Float>) {
+            let renderer = try ParticleRenderer(initialDark: dark)
+            func hideSnow() {
+                let snow = renderer.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+                for id in 0..<ParticleRenderer.particleCount { snow[id].position.w = 0 }
+            }
+            hideSnow()
+            let glass = try snapshot(renderer,url: output.appendingPathComponent("\(name)-glass.png"),width: width,height: height,
+                                     trailLength: 0,retainLinearPixels: true).linearPixels!
+            renderer.targetContextItems = items
+            try TestGPU.advance(renderer, steps: Int(1.5/Double(ParticleRenderer.fixedStep)))
+            var steps = 0
+            while abs(ripplePhase(renderer)-0.29) > 0.004 && steps < 200 {
+                try TestGPU.advance(renderer, steps: 1)
+                steps += 1
+            }
+            try require(abs(ripplePhase(renderer)-0.29) <= 0.004,"The ripple's phase never came to 0.29")
+            hideSnow()
+            let drawn = try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),width: width,height: height,
+                                     trailLength: trailLength,retainLinearPixels: true).linearPixels!
+            let change = (0..<width*height).map { pixel in
+                simd_distance(SIMD3(drawn[pixel*4],drawn[pixel*4+1],drawn[pixel*4+2]),
+                              SIMD3(glass[pixel*4],glass[pixel*4+1],glass[pixel*4+2]))
+            }
+            let body = renderer.contextBodies.contents().bindMemory(to: ContextBody.self,capacity: ContextParticles.slotCount)[0].position
+            return (change,SIMD3(body.x,body.y,body.z))
+        }
+        func point(_ pixel: Int) -> SIMD2<Float> { SIMD2(Float(pixel%width),Float(pixel/width)) }
+        /// The center of what a particle drawn alone changes.
+        func center(_ change: [Float]) -> SIMD2<Float> {
+            let total = change.reduce(0,+)
+            return change.indices.reduce(SIMD2<Float>.zero) { $0+change[$1]*point($1) }/max(total,1e-6)
+        }
+        /// The mean change on each ring of pixels one pixel wide about `center`, out to `reach`.
+        func profile(_ change: [Float],about center: SIMD2<Float>,reach: Int = 80) -> [Float] {
+            var sums = [Float](repeating: 0,count: reach), counts = [Float](repeating: 0,count: reach)
+            for pixel in change.indices {
+                let bin = Int(simd_distance(point(pixel),center))
+                if bin < reach { sums[bin] += change[pixel]; counts[bin] += 1 }
+            }
+            return zip(sums,counts).map { $0/max($1,1) }
+        }
+        /// The radius within which a particle drawn alone makes half its change.
+        func halfLightRadius(_ change: [Float],about center: SIMD2<Float>) -> Float {
+            let sorted = change.indices.map { (simd_distance(point($0),center),change[$0]) }.sorted { $0.0 < $1.0 }
+            let half = change.reduce(0,+)/2
+            var sum: Float = 0
+            for (distance,value) in sorted { sum += value; if sum >= half { return distance } }
+            return 0
+        }
+        /// The mean change within 2 pixels of `center`.
+        func middle(_ change: [Float],_ center: SIMD2<Float>) -> Float {
+            let near = change.indices.filter { simd_distance(point($0),center) <= 2 }
+            return near.reduce(0) { $0+change[$1] }/Float(max(1,near.count))
+        }
+        let green: Float = 0.33, amber: Float = 0.10
+        let large = try draw([SnowGlobeContextItem(id: "a",hue: green)],dark: 1,name: "context-ring-large")
+        let ring = try draw([SnowGlobeContextItem(id: "a",hue: green,form: .ring)],dark: 1,name: "context-ring")
+        try require(simd_distance(large.body,ring.body) < 1e-4,"The globes did not put their particles at the same place")
+        let place = center(large.change)
+        let largeProfile = profile(large.change,about: place), ringProfile = profile(ring.change,about: place)
+        let ringMiddle = middle(ring.change,place), largeMiddle = middle(large.change,place)
+        print("Ring: middle \(ringMiddle), brightest ring of pixels \(ringProfile.max()!) at \(ringProfile.firstIndex(of: ringProfile.max()!)!) px; large: middle \(largeMiddle), brightest \(largeProfile.max()!) at \(largeProfile.firstIndex(of: largeProfile.max()!)!) px")
+        try require(largeProfile.firstIndex(of: largeProfile.max()!) == 0,"A large particle is not brightest at its center")
+        try require(ringProfile.max()! > 0.1,"The ring lit nothing: \(ringProfile.max()!)")
+        try require(ringMiddle < ringProfile.max()!*0.25,
+                    "The ring's middle changes \(ringMiddle), its band \(ringProfile.max()!): it is not open")
+
+        // Beside a ring, in the rings' pipeline.
+        let beside = SnowGlobeContextItem(id: "beside",hue: 0.64,form: .ring)
+        let plainBesideLarge = try draw([SnowGlobeContextItem(id: "a",hue: amber),SnowGlobeContextItem(id: "beside",hue: 0.64)],
+                                        dark: 1,name: "context-plain-beside-large")
+        let plainBesideRing = try draw([SnowGlobeContextItem(id: "a",hue: amber),beside],dark: 1,name: "context-plain-beside-ring")
+        let attention = try draw([SnowGlobeContextItem(id: "a",emphasis: .attention,hue: amber),beside],
+                                 dark: 1,name: "context-attention-beside-ring")
+        let ripple = try draw([SnowGlobeContextItem(id: "a",emphasis: .attentionWithRipple,hue: amber),beside],
+                              dark: 1,name: "context-ripple-beside-ring")
+        let alone = try draw([SnowGlobeContextItem(id: "a",emphasis: .attention,hue: amber)],dark: 1,name: "context-attention-alone")
+        let attentionPlace = center(alone.change)
+        let halfLight = halfLightRadius(alone.change,about: attentionPlace)
+        let reach = Int(halfLight*6)
+        // The pixels compared lie within six half-light radii of the first
+        // particle; the particle beside stays clear of them (else it would
+        // show in the attention's count below).
+        let nearFirst = (0..<width*height).filter { simd_distance(point($0),attentionPlace) <= Float(reach) }
+        let plainDifference = nearFirst.map { abs(plainBesideRing.change[$0]-plainBesideLarge.change[$0]) }.max()!
+        print("Within \(reach) px of the first particle: a plain particle beside a ring and beside a large one differ by at most \(plainDifference)")
+        try require(plainDifference < 0.02,"A plain particle in the rings' pipeline differs by \(plainDifference) from one in the plain pipeline")
+        let rippled = nearFirst.filter { ripple.change[$0]-attention.change[$0] > 0.03 }
+        let distances = rippled.map { simd_distance(point($0),attentionPlace) }
+        let mean = distances.reduce(0,+)/Float(max(1,distances.count))
+        let squares = distances.map { ($0-mean)*($0-mean) }
+        let spread = (squares.reduce(0,+)/Float(max(1,distances.count))).squareRoot()
+        let attentionOnly = nearFirst.filter { attention.change[$0]-alone.change[$0] > 0.03 }.count
+        print("Ripple: \(rippled.count) pixels lit beyond plain attention, at \(mean) px from the center (spread \(spread)); half-light radius \(halfLight) px; plain attention beside a ring against alone: \(attentionOnly) pixels")
+        try require(rippled.count >= 150,"The ripple lit only \(rippled.count) pixels")
+        try require(mean > 1.6*halfLight && spread < halfLight/5,
+                    "The ripple's pixels lie \(mean) px out, spread \(spread), the particle's half-light radius \(halfLight)")
+        try require(attentionOnly == 0,"A particle with plain attention showed a ripple beside a ring (\(attentionOnly) pixels)")
+
+        // With trails, which the rings' pipelines draw too.
+        let trail = SnowGlobeConfiguration.trailLengthRange.upperBound
+        let ringTrailed = try draw([SnowGlobeContextItem(id: "a",hue: green,form: .ring)],dark: 1,name: "context-ring-trail",
+                                   trailLength: trail)
+        let largeTrailed = try draw([SnowGlobeContextItem(id: "a",hue: green)],dark: 1,name: "context-ring-large-trail",
+                                    trailLength: trail)
+        let band = Float(ringProfile.firstIndex(of: ringProfile.max()!)!)
+        func inside(_ change: [Float],within radius: Float) -> Float {
+            let near = change.indices.filter { simd_distance(point($0),place) <= radius }
+            return near.reduce(0) { $0+change[$1] }/Float(max(1,near.count))
+        }
+        let clearWithout = inside(ring.change,within: band*0.6), clearWith = inside(ringTrailed.change,within: band*0.6)
+        let trailAlone = zip(largeTrailed.change,large.change).map { abs($0-$1) }
+        print("Ring with its trail: within \(band*0.6) px of its center it changes \(clearWith), without \(clearWithout); the trail of a large particle changes \(trailAlone.reduce(0,+)) in all, at most \(trailAlone.max()!)")
+        try require(trailAlone.max()! > 0.1,"The trail drew nothing to clear: at most \(trailAlone.max()!)")
+        try require(clearWith-clearWithout < 0.02,
+                    "Within \(band*0.6) px of its center the ring changes \(clearWith) with its trail, \(clearWithout) without")
+        let plainTrailedLarge = try draw([SnowGlobeContextItem(id: "a",hue: amber),SnowGlobeContextItem(id: "beside",hue: 0.64)],
+                                         dark: 1,name: "context-plain-beside-large-trail",trailLength: trail)
+        let plainTrailedRing = try draw([SnowGlobeContextItem(id: "a",hue: amber),beside],dark: 1,
+                                        name: "context-plain-beside-ring-trail",trailLength: trail)
+        let trailedDifference = nearFirst.map { abs(plainTrailedRing.change[$0]-plainTrailedLarge.change[$0]) }.max()!
+        print("With trails, within \(reach) px of the first particle: a plain particle beside a ring and beside a large one differ by at most \(trailedDifference)")
+        try require(trailedDifference < 0.02,
+                    "With trails a plain particle in the rings' pipelines differs by \(trailedDifference) from one in the plain pipelines")
+
+        // The light appearance.
+        let lightLarge = try draw([SnowGlobeContextItem(id: "a",hue: green)],dark: 0,name: "context-ring-large-light")
+        let lightRing = try draw([SnowGlobeContextItem(id: "a",hue: green,form: .ring)],dark: 0,name: "context-ring-light")
+        let lightPlace = center(lightLarge.change)
+        let lightRingMiddle = middle(lightRing.change,lightPlace), lightLargeMiddle = middle(lightLarge.change,lightPlace)
+        print("Light appearance: the ring's middle changes \(lightRingMiddle), a large particle's center \(lightLargeMiddle), the ring's band \(profile(lightRing.change,about: lightPlace).max()!)")
+        try require(lightRingMiddle < lightLargeMiddle*0.25,
+                    "In the light appearance the ring's middle changes \(lightRingMiddle), a large particle's center \(lightLargeMiddle)")
+    }
+
+    /// The snow at full effort in three globes made alike but for the
+    /// saturation of the snow's own colors: full, a third and none. Measured
+    /// over the snow's lit pixels, how colored they are (chroma over value,
+    /// averaged); over the whole frame, how bright (the value, the brightest
+    /// channel, averaged). Desaturating at the same value lifts the other
+    /// channels, so where particles of different hues overlap their sum's
+    /// brightest channel rises: the frame grows a little brighter as it loses
+    /// color. The bounds hold that it does not dim and does not brighten by
+    /// more than that does.
+    static func checkSnowSaturation(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        var color: [Float: Float] = [:], brightness: [Float: Float] = [:]
+        for saturation: Float in [1,0.33,0] {
+            let renderer = try ParticleRenderer(initialSnowSaturation: saturation)
+            renderer.targetActivity = 1
+            let steps = Int(4.5/Double(ParticleRenderer.fixedStep))
+            for start in stride(from: 0, to: steps, by: 8) {
+                guard let command = renderer.queue.makeCommandBuffer() else {
+                    throw RendererFailure.unavailable("Validation command allocation failed")
+                }
+                for _ in start..<min(start+8,steps) { renderer.step(command: command) }
+                command.commit()
+                command.waitUntilCompleted()
+                if let error = command.error { throw error }
+            }
+            let pixels = try snapshot(renderer,url: output.appendingPathComponent("snow-saturation-\(saturation).png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+            var lit = 0
+            var chroma: Float = 0, value: Float = 0
+            for pixel in 0..<width*height {
+                let rgb = SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2])
+                value += rgb.max()
+                guard rgb.max() > 0.15 else { continue }
+                lit += 1
+                chroma += (rgb.max()-rgb.min())/rgb.max()
+            }
+            try require(lit > 5_000,"Only \(lit) lit pixels at saturation \(saturation)")
+            color[saturation] = chroma/Float(lit)
+            brightness[saturation] = value/Float(width*height)
+        }
+        print("Snow saturation: color \(color.sorted { $0.key > $1.key }), brightness \(brightness.sorted { $0.key > $1.key })")
+        // Uncolored, the snow is its white, (0.88, 0.94, 1.0): 0.12 by this measure.
+        try require(abs(color[0]!-0.12) < 0.035,"The uncolored snow shows a color of its own: \(color[0]!)")
+        let thirdOfTheWay = (color[0.33]!-color[0]!)/(color[1]!-color[0]!)
+        try require(thirdOfTheWay > 0.1 && thirdOfTheWay < 0.5,
+                    "A third of the saturation is not clearly between: \(color[0.33]!) against \(color[0]!) and \(color[1]!)")
+        for saturation: Float in [0.33,0] {
+            let ratio = brightness[saturation]!/brightness[1]!
+            try require(ratio > 0.97 && ratio < 1.30,"At saturation \(saturation) the snow is \(ratio) as bright as in full color")
+        }
+    }
+
+    /// With the saturation at 0 every grain is the snow's white, at full
+    /// effort as at a little: over the snow's lit pixels the summed color has
+    /// white's hue, and each pixel's saturation (chroma over value), averaged,
+    /// is white's.
+    static func checkWhiteSnow(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        let white = SIMD3<Float>(0.88,0.94,1.0)
+        let whiteSaturation = (white.max()-white.min())/white.max()
+        for effort: Float in [1,0.3] {
+            let renderer = try ParticleRenderer(initialSnowSaturation: 0)
+            renderer.targetActivity = effort
+            try TestGPU.advance(renderer, steps: Int(4.5/Double(ParticleRenderer.fixedStep)))
+            let pixels = try snapshot(renderer,url: output.appendingPathComponent("white-snow-\(effort).png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+            var lit = 0
+            var sum = SIMD3<Float>.zero, saturation: Float = 0
+            for pixel in 0..<width*height {
+                let rgb = SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2])
+                guard rgb.max() > 0.15 else { continue }
+                lit += 1
+                sum += rgb
+                saturation += (rgb.max()-rgb.min())/rgb.max()
+            }
+            try require(lit > 5_000,"Only \(lit) lit pixels at effort \(effort)")
+            saturation /= Float(lit)
+            print("White snow at effort \(effort): hue \(hue(of: sum)) (white's \(hue(of: white))), saturation \(saturation) (white's \(whiteSaturation))")
+            // The glass behind the snow tints its fainter pixels a little.
+            try require(abs(hue(of: sum)-hue(of: white)) < 0.01,
+                        "At effort \(effort) the uncolored snow's hue is \(hue(of: sum)), white's \(hue(of: white))")
+            try require(abs(saturation-whiteSaturation) < 0.035,
+                        "At effort \(effort) the uncolored snow's saturation is \(saturation), white's \(whiteSaturation)")
+        }
+    }
+
+    /// Flurries on uncolored snow (saturation 0) at an effort where the snow
+    /// is plentiful. A lit pixel (brightest channel over 0.15) counts as a
+    /// flurry's color when its saturation (chroma over value) is over 0.3,
+    /// more than twice the snow's white, and its hue is within 0.05 of the
+    /// flurry's. Of the grains, 30% take part; of the lit pixels fewer show
+    /// it, since the color mixes where grains overlap and in their halos.
+    /// A second after an amber flurry begins a clear share is amber and no
+    /// pixel has another color; near its end and after it none is amber; two
+    /// begun together both show; a globe's second flurry colors other grains
+    /// than its first; and a flurry at saturation 0.9 is deeper than one at
+    /// the default.
+    static func checkFlurries(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        let amber: Float = 0.10, mint: Float = 0.42
+        func gap(_ a: Float,_ b: Float) -> Float { let d = abs(a-b); return min(d,1-d) }
+        func made() throws -> ParticleRenderer {
+            let renderer = try ParticleRenderer(initialSnowSaturation: 0)
+            renderer.targetActivity = 0.64
+            try advance(renderer, 4.5)
+            return renderer
+        }
+        func advance(_ renderer: ParticleRenderer,_ seconds: Double) throws {
+            try TestGPU.advance(renderer, steps: Int((seconds/Double(ParticleRenderer.fixedStep)).rounded()))
+        }
+        /// Each pixel's flurry hue among `hues`, -1 for a pixel colored
+        /// otherwise and nil for one not colored or not lit; and how many
+        /// pixels are lit.
+        func colors(_ renderer: ParticleRenderer, _ name: String, hues: [Float]) throws -> (hues: [Float?], lit: Int) {
+            let pixels = try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+            var lit = 0
+            var found = [Float?](repeating: nil, count: width*height)
+            for pixel in 0..<width*height {
+                let rgb = SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2])
+                guard rgb.max() > 0.15 else { continue }
+                lit += 1
+                guard (rgb.max()-rgb.min())/rgb.max() > 0.3 else { continue }
+                found[pixel] = hues.first { gap(hue(of: rgb),$0) < 0.05 } ?? -1
+            }
+            try require(lit > 5_000,"Only \(lit) lit pixels in \(name)")
+            return (found,lit)
+        }
+        func share(_ seen: (hues: [Float?], lit: Int), _ hue: Float) -> Float {
+            Float(seen.hues.filter { $0 == hue }.count)/Float(seen.lit)
+        }
+
+        // One amber flurry: a second after it begins, at its full color.
+        let renderer = try made()
+        let before = try colors(renderer,"flurry-none",hues: [amber])
+        renderer.targetFlurries = [SnowGlobeFlurry(id: "first", hue: amber)]
+        try advance(renderer, 1)
+        let full = try colors(renderer,"flurry-amber-1s",hues: [amber])
+        try advance(renderer, 3.6)
+        let fading = try colors(renderer,"flurry-amber-4.6s",hues: [amber])
+        try advance(renderer, 1.4)
+        let over = try colors(renderer,"flurry-amber-6s",hues: [amber])
+        print("Flurry: amber share none \(share(before,amber)), at 1 s \(share(full,amber)), at 4.6 s \(share(fading,amber)), at 6 s \(share(over,amber)); other colors \(share(before,-1)), \(share(full,-1)), \(share(fading,-1)), \(share(over,-1))")
+        try require(share(before,amber) < 0.001,"The snow was amber before any flurry: \(share(before,amber))")
+        try require(share(full,amber) > 0.08 && share(full,amber) < 0.3,
+                    "A second after an amber flurry began, \(share(full,amber)) of the snow's lit pixels were amber")
+        for seen in [before,full,fading,over] {
+            try require(share(seen,-1) < 0.002,"\(share(seen,-1)) of the snow's lit pixels had another color")
+        }
+        // At 4.6 s the color has nearly all gone (3% of the way to amber).
+        try require(share(fading,amber) < 0.01,"Near its end the flurry still colored \(share(fading,amber)) of the snow")
+        try require(share(over,amber) < 0.001,"After the flurry \(share(over,amber)) of the snow was still amber")
+
+        // Two globes made alike draw the same snow. In one an amber flurry is
+        // its first; in the other, the same moment, its second.
+        let first = try made(), second = try made()
+        second.targetFlurries = [SnowGlobeFlurry(id: "earlier", hue: mint)]
+        try advance(first, 6)
+        try advance(second, 6)
+        first.targetFlurries = [SnowGlobeFlurry(id: "amber", hue: amber)]
+        second.targetFlurries = [SnowGlobeFlurry(id: "amber", hue: amber)]
+        try advance(first, 1)
+        try advance(second, 1)
+        let one = try colors(first,"flurry-first",hues: [amber])
+        let two = try colors(second,"flurry-second",hues: [amber])
+        let amberInOne = (0..<width*height).filter { one.hues[$0] == amber }
+        let sharedPixels = amberInOne.filter { two.hues[$0] == amber }.count
+        let inBoth = Float(sharedPixels)/Float(max(1,amberInOne.count))
+        print("Flurries one after the other: lit \(one.lit) and \(two.lit), amber \(share(one,amber)) and \(share(two,amber)), amber in both \(inBoth)")
+        try require(share(one,amber) > 0.08 && share(two,amber) > 0.08,
+                    "The flurries colored \(share(one,amber)) and \(share(two,amber)) of the snow")
+        // Sets picked apart overlap by chance only, about as much as either
+        // covers; the same set would overlap nearly everywhere.
+        try require(inBoth < 0.5,"The second flurry colored the first one's grains: \(inBoth) of its amber pixels again")
+
+        // Amber and mint begun together.
+        renderer.targetFlurries = [SnowGlobeFlurry(id: "mint", hue: mint), SnowGlobeFlurry(id: "amber", hue: amber)]
+        try advance(renderer, 1)
+        let both = try colors(renderer,"flurry-mint-and-amber",hues: [amber,mint])
+        print("Flurries together: amber \(share(both,amber)), mint \(share(both,mint))")
+        try require(share(both,amber) > 0.05 && share(both,mint) > 0.05,
+                    "Two flurries begun together showed amber \(share(both,amber)) and mint \(share(both,mint))")
+
+        // A blue flurry at saturation 0.9 in one globe and at the default in
+        // another made alike, a second after each begins: over the pixels the
+        // default one colors blue, the mean saturation of the same pixels in each.
+        let blue: Float = 0.60
+        let plain = try made(), deep = try made()
+        plain.targetFlurries = [SnowGlobeFlurry(id: "blue", hue: blue)]
+        deep.targetFlurries = [SnowGlobeFlurry(id: "blue", hue: blue, saturation: 0.9)]
+        try advance(plain, 1)
+        try advance(deep, 1)
+        /// Each lit pixel's saturation (chroma over value), nil for one not lit.
+        func saturations(_ renderer: ParticleRenderer, _ name: String) throws -> [Float?] {
+            let pixels = try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+            return (0..<width*height).map { pixel in
+                let rgb = SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2])
+                return rgb.max() > 0.15 ? (rgb.max()-rgb.min())/rgb.max() : nil
+            }
+        }
+        let plainHues = try colors(plain,"flurry-blue-0.6-hues",hues: [blue]).hues
+        let bluePixels = (0..<width*height).filter { plainHues[$0] == blue }
+        let plainSaturations = try saturations(plain,"flurry-blue-0.6")
+        let deepSaturations = try saturations(deep,"flurry-blue-0.9")
+        func mean(_ values: [Float?]) -> Float {
+            bluePixels.reduce(0) { $0+(values[$1] ?? 0) }/Float(max(1,bluePixels.count))
+        }
+        print("Blue flurry: \(bluePixels.count) blue pixels, mean saturation \(mean(plainSaturations)) at 0.6, \(mean(deepSaturations)) at 0.9")
+        try require(bluePixels.count > 1_000,"The blue flurry colored only \(bluePixels.count) pixels")
+        try require(mean(deepSaturations)-mean(plainSaturations) > 0.1,
+                    "At saturation 0.9 the blue flurry's pixels were \(mean(deepSaturations)) saturated, at 0.6 \(mean(plainSaturations))")
+    }
+
+    /// An accent on uncolored snow (saturation 0). A lit pixel (brightest
+    /// channel over 0.15) counts as the accent's when its saturation (chroma
+    /// over value) is over 0.25, twice the snow's white, and its hue is within
+    /// 0.05 of the accent's. At an effort with crossing rings, a share of 0.75
+    /// fills them: half of their grains take the accent, the main ring's none.
+    /// Once eased a clear share of the lit pixels is violet and most are not;
+    /// a quarter of a second after the accent is given some is, less than
+    /// once eased; with a share of 0, or at an effort with no crossing ring,
+    /// none is. In the light appearance the accent's pixels are there, and pale.
+    static func checkAccent(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        let violet: Float = 0.76
+        func made(effort: Float) throws -> ParticleRenderer {
+            let renderer = try ParticleRenderer(initialSnowSaturation: 0)
+            renderer.targetActivity = effort
+            try advance(renderer, 4.5)
+            return renderer
+        }
+        func advance(_ renderer: ParticleRenderer,_ seconds: Double) throws {
+            try TestGPU.advance(renderer, steps: Int((seconds/Double(ParticleRenderer.fixedStep)).rounded()))
+        }
+        /// The share of the lit pixels that are the accent's.
+        func violetShare(_ renderer: ParticleRenderer, _ name: String) throws -> Float {
+            let pixels = try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+            var lit = 0, colored = 0
+            for pixel in 0..<width*height {
+                let rgb = SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2])
+                guard rgb.max() > 0.15 else { continue }
+                lit += 1
+                let gap = abs(hue(of: rgb)-violet)
+                if (rgb.max()-rgb.min())/rgb.max() > 0.25 && min(gap,1-gap) < 0.05 { colored += 1 }
+            }
+            try require(lit > 5_000,"Only \(lit) lit pixels in \(name)")
+            return Float(colored)/Float(lit)
+        }
+
+        let renderer = try made(effort: 0.75)
+        let before = try violetShare(renderer,"accent-none")
+        renderer.targetAccent = SnowGlobeAccent(hue: violet, share: 0.75)
+        try advance(renderer, 0.25)
+        let quarter = try violetShare(renderer,"accent-0.25s")
+        try advance(renderer, 2.75)
+        let eased = try violetShare(renderer,"accent-3s")
+        let nothing = try made(effort: 0.75)
+        nothing.targetAccent = SnowGlobeAccent(hue: violet, share: 0)
+        try advance(nothing, 3)
+        let noShare = try violetShare(nothing,"accent-share-0")
+        let quiet = try made(effort: 0.30)
+        quiet.targetAccent = SnowGlobeAccent(hue: violet, share: 1)
+        try advance(quiet, 3)
+        let noRings = try violetShare(quiet,"accent-effort-0.30")
+        print("Accent: violet share none \(before), at 0.25 s \(quarter), at 3 s \(eased); share 0 \(noShare); effort 0.30 \(noRings)")
+        try require(before < 0.001,"The snow was violet before any accent: \(before)")
+        try require(eased > 0.05 && eased < 0.3,"Once eased, \(eased) of the snow's lit pixels were violet")
+        try require(quarter > 0.01 && quarter < eased*0.8,
+                    "A quarter of a second after the accent was given \(quarter) were violet, once eased \(eased)")
+        try require(noShare < 0.001,"With a share of 0, \(noShare) of the snow was violet")
+        try require(noRings < 0.001,"With no crossing ring, \(noRings) of the snow was violet")
+
+        // The light appearance, once eased: of the snow's pixels (those that
+        // differ from the glass alone), the accent's are those whose hue is
+        // within 0.05 of its own. They are more than 2% of the snow's pixels,
+        // and their mean saturation (chroma over value) is under 0.5.
+        let light = try ParticleRenderer(initialDark: 0, initialSnowSaturation: 0)
+        light.targetActivity = 0.75
+        try advance(light, 4.5)
+        light.targetAccent = SnowGlobeAccent(hue: violet, share: 0.75)
+        try advance(light, 3)
+        let lightSnow = try snapshot(light,url: output.appendingPathComponent("accent-light.png"),
+                                     width: width,height: height,retainLinearPixels: true).linearPixels!
+        let snowBuffer = light.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+        for id in 0..<ParticleRenderer.particleCount { snowBuffer[id].position.w = 0 }
+        let lightGlass = try snapshot(light,url: output.appendingPathComponent("accent-light-glass.png"),
+                                      width: width,height: height,retainLinearPixels: true).linearPixels!
+        var snowPixels = 0, accentPixels = 0
+        var accentSaturation: Float = 0
+        for pixel in 0..<width*height {
+            let rgb = SIMD3(lightSnow[pixel*4],lightSnow[pixel*4+1],lightSnow[pixel*4+2])
+            let glass = SIMD3(lightGlass[pixel*4],lightGlass[pixel*4+1],lightGlass[pixel*4+2])
+            guard simd_length(rgb-glass) > 0.05 else { continue }
+            snowPixels += 1
+            let gap = abs(hue(of: rgb)-violet)
+            guard min(gap,1-gap) < 0.05 else { continue }
+            accentPixels += 1
+            accentSaturation += (rgb.max()-rgb.min())/rgb.max()
+        }
+        accentSaturation /= Float(max(1,accentPixels))
+        let lightShare = Float(accentPixels)/Float(max(1,snowPixels))
+        print("Accent in the light appearance: \(lightShare) of \(snowPixels) snow pixels, mean saturation \(accentSaturation)")
+        try require(snowPixels > 5_000,"Only \(snowPixels) pixels of snow in the light appearance")
+        try require(lightShare > 0.02,"In the light appearance \(lightShare) of the snow's pixels were the accent's")
+        try require(accentSaturation < 0.5,"In the light appearance the accent's pixels were \(accentSaturation) saturated")
+    }
+
+    /// The hue, 0 to 1, of a color with any brightness.
+    private static func hue(of rgb: SIMD3<Float>) -> Float {
+        let high = rgb.max(), low = rgb.min(), chroma = high-low
+        guard chroma > 0 else { return 0 }
+        let sector: Float
+        if high == rgb.x { sector = (rgb.y-rgb.z)/chroma }
+        else if high == rgb.y { sector = (rgb.z-rgb.x)/chroma+2 }
+        else { sector = (rgb.x-rgb.y)/chroma+4 }
+        let hue = sector/6
+        return hue < 0 ? hue+1 : hue
+    }
+
+    /// The shader's hsv(), for the colors the tests expect.
+    private static func hsv(_ h: Float,_ s: Float,_ v: Float) -> SIMD3<Float> {
+        let wheel = SIMD3<Float>(h,h+2.0/3.0,h+1.0/3.0)
+        let rgb = simd_clamp(abs((wheel-floor(wheel))*6-3)-1,SIMD3(repeating: 0),SIMD3(repeating: 1))
+        return v*simd_mix(SIMD3(repeating: 1),rgb,SIMD3(repeating: s))
     }
 
     /// Validate the actual composited GPU output, including large particle halos

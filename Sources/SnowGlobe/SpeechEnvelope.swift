@@ -2,21 +2,39 @@ import AVFoundation
 
 /// File-based loudness, onset, and signed PCM history sampled on the playback clock.
 /// Analysis loads the clip into memory; perform it away from the UI/audio render thread.
+/// A clip longer than `maximumDuration`, or larger than `maximumDecodedBytes` once
+/// decoded, is refused before any of its audio is read.
 public struct SpeechEnvelope: Sendable {
+    /// Signed peak pairs (minimum, maximum) in a live waveform snapshot.
     public static let waveformSamples = 512
+    /// Seconds of audio a live waveform snapshot spans.
     public static let waveformDuration: Double = 0.48
+    /// Longest clip analyzed, in seconds (five minutes).
+    public static let maximumDuration: Double = 300
+    /// Most memory the decoded clip may fill, in bytes (128 MiB). Analysis decodes
+    /// to 32-bit samples per channel, so five minutes of 48 kHz stereo fits.
+    public static let maximumDecodedBytes = 128 << 20
+    // Far above any rate Core Audio reads; it keeps the analysis windows,
+    // counted in frames, within the range of Int.
+    private static let maximumSampleRate: Double = 10_000_000
+    /// Loudness 0...1, one value per `interval` seconds of audio.
     public let levels: [Float]
+    /// Seconds between consecutive `levels` (10 ms).
     public let interval: Double
+    /// Length of the analyzed audio in seconds.
     public let duration: Double
     private let peaks: [SIMD2<Float>]
     private let peakInterval: Double
 
-    /// Analyze a nonempty audio file supported by AVAudioFile.
+    /// Analyze a nonempty audio file supported by AVAudioFile, within `maximumDuration`
+    /// and `maximumDecodedBytes`.
     public init(url: URL) throws {
         let file = try AVAudioFile(forReading: url)
-        guard file.length > 0, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
-                frameCapacity: AVAudioFrameCount(file.length)) else {
-            throw RendererFailure.unavailable("The audio clip is empty.")
+        let format = file.processingFormat
+        let capacity = try Self.frameCapacity(length: file.length, sampleRate: format.sampleRate,
+                channelCount: format.channelCount)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+            throw RendererFailure.unavailable("The speech audio format could not be analyzed.")
         }
         try file.read(into: buffer)
         guard let channels = buffer.floatChannelData else {
@@ -55,6 +73,29 @@ public struct SpeechEnvelope: Sendable {
             extrema.append(SIMD2(-min(1,pow(-low/0.90,0.7)),min(1,pow(high/0.90,0.7))))
         }
         peaks = extrema
+    }
+
+    /// Frames to read from a file `length` frames long, decoded as 32-bit samples at
+    /// `sampleRate` in `channelCount` channels. Throws for an empty clip, a format the
+    /// analysis cannot use, or a clip beyond the limits, before any buffer is made.
+    static func frameCapacity(length: AVAudioFramePosition, sampleRate: Double,
+            channelCount: AVAudioChannelCount) throws -> AVAudioFrameCount {
+        guard length > 0 else { throw RendererFailure.unavailable("The audio clip is empty.") }
+        guard channelCount > 0, sampleRate.isFinite, sampleRate > 0, sampleRate <= maximumSampleRate else {
+            throw RendererFailure.unavailable("The speech audio format could not be analyzed.")
+        }
+        guard Double(length)/sampleRate <= maximumDuration else {
+            throw RendererFailure.unavailable("The audio clip is longer than SpeechEnvelope.maximumDuration "
+                + "(\(Int(maximumDuration)) seconds); analyze a shorter clip.")
+        }
+        let bytesPerFrame = Int64(channelCount)*Int64(MemoryLayout<Float>.size)
+        let (bytes, overflow) = length.multipliedReportingOverflow(by: bytesPerFrame)
+        guard !overflow, bytes <= Int64(maximumDecodedBytes), let capacity = AVAudioFrameCount(exactly: length) else {
+            throw RendererFailure.unavailable("The decoded audio clip would be larger than "
+                + "SpeechEnvelope.maximumDecodedBytes (\(maximumDecodedBytes >> 20) MiB); "
+                + "analyze a shorter clip, or one with fewer channels or a lower sample rate.")
+        }
+        return capacity
     }
 
     /// Return 512 signed peak pairs, oldest first, covering the latest 480 ms.

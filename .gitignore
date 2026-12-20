@@ -7,3 +7,5 @@ xcuserdata/
 build-*/
 DerivedData/
 *.xcresult/
+Config/Local.xcconfig
+.claude/

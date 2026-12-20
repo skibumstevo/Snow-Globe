@@ -3,6 +3,7 @@ import Metal
 import simd
 @testable import SnowGlobe
 
+@MainActor
 final class MotionTests: XCTestCase {
     func testWindowAccelerationAndDiscontinuities() {
         var tracker = GlobeWindowMotion()
@@ -22,6 +23,24 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(tracker.sample(position: SIMD2(3030, 0), radius: 400, window: 2, at: 5), .zero)
         XCTAssertEqual(tracker.sample(position: SIMD2(.nan, 0), radius: 400, window: 2, at: 5.02), .zero)
         XCTAssertEqual(tracker.sample(position: SIMD2(3040, 0), radius: 400, window: 2, at: 5.04), .zero)
+    }
+
+    /// The floating globe resized around its center by scrolling has not
+    /// moved, so it must not stir the snow, even when each frame changes the
+    /// size by less than the 1% that counts as a jump.
+    func testAResizeAroundTheCenterIsNotWindowMotion() {
+        var tracker = GlobeWindowMotion()
+        var strongest: Float = 0
+        var side = 400.0
+        for frame in 0...90 {
+            let window = CGRect(x: 1000 - side/2, y: 600 - side/2, width: side, height: side)
+            let force = tracker.sample(position: GlobeWindowMotion.position(of: window), radius: side*0.445,
+                                       window: 1, at: 1 + Double(frame)/60)
+            strongest = max(strongest, simd_length(force))
+            side *= 1.006
+        }
+        XCTAssertEqual(strongest, 0, "Resizing around the center stirred the snow")
+        XCTAssertEqual(GlobeWindowMotion.position(of: CGRect(x: 10, y: 20, width: 100, height: 60)), SIMD2(60, 50))
     }
 
     func testPhysicalInputSanitizingAndExpiry() {

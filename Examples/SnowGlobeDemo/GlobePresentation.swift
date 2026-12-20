@@ -1,6 +1,5 @@
 import SwiftUI
 import SnowGlobe
-import MetalKit
 
 /// Move a single hosting view between the controls and an independent panel.
 /// Its SwiftUI identity, Metal renderer, and particle history survive each move.
@@ -9,8 +8,75 @@ struct GlobeSurface: NSViewRepresentable {
     let isFloating: Bool
     let glassEffect: Double
     let capture: DesktopGlassCapture
+    /// Side of the floating panel in points.
+    var panelSize: Double = 420
+    /// Called with the new side when the user resizes the floating globe by
+    /// scrolling or pinching over it; the host stores it as `panelSize`.
+    var panelResized: (Double) -> Void = { _ in }
 
-    func makeCoordinator() -> Coordinator { Coordinator(globe: globe) }
+    /// The smallest floating size, for the slider, scroll and pinch, and the
+    /// remembered size (the library allows down to 64).
+    static let smallestPanelSize = 80.0
+
+    /// The least height of the controls window's content: room at the
+    /// smallest width (540) for the controls in their tallest state (the
+    /// screen saver's line, Claude's summary line, the key to Claude's signs
+    /// with its switch on a row of its own, and the desktop refraction line
+    /// asking for permission with its button). With the globe floating that
+    /// is the controls alone; embedded, the header and the controls with a
+    /// globe at least 240 points high above them, which comes to the same
+    /// height. A window shorter than this scrolls its content.
+    static let controlsMinimumHeight: CGFloat = 960
+
+    /// The controls window's smallest content height, low enough for the
+    /// window to fit a small laptop screen; its content scrolls there.
+    static let controlsWindowMinimumHeight: CGFloat = 400
+
+    /// The content size a controls window opens at: `wanted`, made no taller
+    /// than a screen whose visible frame is `visibleHeight` high can show
+    /// below the window's title bar, and no shorter than the window's
+    /// smallest height.
+    static func openingContentSize(_ wanted: NSSize, visibleHeight: CGFloat, titleBarHeight: CGFloat) -> NSSize {
+        NSSize(width: wanted.width,
+               height: max(controlsWindowMinimumHeight, min(wanted.height, visibleHeight - titleBarHeight)))
+    }
+
+    /// The floating panel's options: on every Space and beside full-screen
+    /// apps, its place remembered between launches, resized by scroll and
+    /// pinch from the slider's smallest size up to what fits its screen.
+    static func panelOptions(size: Double) -> FloatingSnowGlobePanel.Options {
+        FloatingSnowGlobePanel.Options(
+            size: CGFloat(size), appearsOnAllSpaces: true, frameAutosaveName: "SnowGlobeFloatingPanel",
+            gestureSizeRange: CGFloat(smallestPanelSize)...FloatingSnowGlobePanel.Options.sizeRange.upperBound)
+    }
+
+    /// The line under the Globe size slider.
+    static let floatingHint = "Drag the globe to move it; scroll or pinch over it to resize it. Double-click it to send it to the center of the screen at full size, and again to send it back to its place and size. Turn off Free-floating globe to bring it back."
+
+    /// The Globe size slider's help.
+    static let sizeHelp = "Size of the floating globe, up to what fits its screen. Scrolling or pinching over the globe changes it too: finger up for bigger, down for smaller; a double-click takes it to full size and back. It appears on every Space and beside full-screen apps."
+
+    /// The largest floating size now: what fits the visible frame of the
+    /// screen the floating globe is on (the main screen before it floats).
+    @MainActor static func largestPanelSize() -> Double {
+        let screen = NSApp?.floatingGlobeWindow?.screen ?? NSScreen.main
+        return max(smallestPanelSize + 1, Double(FloatingSnowGlobePanel.largestSize(fitting: screen?.visibleFrame)))
+    }
+
+    /// The remembered floating size, brought between the smallest size and
+    /// `largest` (at launch, `largestPanelSizeOnAnyScreen()`).
+    static func rememberedPanelSize(_ saved: Double, largest: Double) -> Double {
+        min(largest, max(smallestPanelSize, saved))
+    }
+
+    /// For a size remembered from an earlier launch: what fits the largest
+    /// screen attached, so a size chosen on a large display is not lost.
+    @MainActor static func largestPanelSizeOnAnyScreen() -> Double {
+        let sizes = NSScreen.screens.map { Double(FloatingSnowGlobePanel.largestSize(fitting: $0.visibleFrame)) }
+        return max(smallestPanelSize + 1, sizes.max() ?? Double(FloatingSnowGlobePanel.Options.sizeRange.upperBound))
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(globe: globe, panelSize: panelSize) }
 
     func makeNSView(context: Context) -> NSView { NSView() }
 
@@ -20,6 +86,8 @@ struct GlobeSurface: NSViewRepresentable {
         coordinator.isFloating = isFloating
         coordinator.glassEffect = glassEffect
         coordinator.capture = capture
+        coordinator.sizeLink.hostChanged(panelSize)
+        coordinator.panelResized = panelResized
         // Reparent and resize after SwiftUI has finished its current layout.
         DispatchQueue.main.async { [weak coordinator, weak view] in
             guard let coordinator, let view else { return }
@@ -34,15 +102,19 @@ struct GlobeSurface: NSViewRepresentable {
     @MainActor
     final class Coordinator {
         let host: NSHostingView<SnowGlobeView>
-        private(set) var panel: NSPanel?
+        /// The library's floating panel, created the first time the globe floats.
+        private(set) var panel: FloatingSnowGlobePanel?
         var isFloating = false
         var glassEffect = 0.45
+        var sizeLink: PanelSizeLink
+        var panelResized: (Double) -> Void = { _ in }
         weak var capture: DesktopGlassCapture?
         private var presentedFloating = false
         private var embeddedWindowFrame: NSRect?
         private var valid = true
 
-        init(globe: SnowGlobeView) {
+        init(globe: SnowGlobeView, panelSize: Double) {
+            sizeLink = PanelSizeLink(size: panelSize)
             host = NSHostingView(rootView: globe)
             host.sizingOptions = []
             host.wantsLayer = true
@@ -53,50 +125,33 @@ struct GlobeSurface: NSViewRepresentable {
             guard valid, let controls = container.window else { return }
             if isFloating {
                 let floating = panel ?? makePanel(near: controls)
-                // Glass opacity is composited in Metal so desktop refraction does not
-                // double-expose the undistorted screen through native window alpha.
-                floating.alphaValue = 1
-                floating.ignoresMouseEvents = false
+                sizeLink.applyRequest(to: floating)
+                floating.capture = capture
+                floating.desktopRefraction = glassEffect > 0.0001
                 if !presentedFloating {
                     embeddedWindowFrame = controls.frame
-                    moveHost(to: floating.contentView!)
-                    floating.orderFront(nil)
+                    floating.show(host, beside: controls)
                     resizeControls(controls, floating: true)
                 }
             } else {
                 moveHost(to: container)
-                panel?.orderOut(nil)
+                panel?.hide()
                 if presentedFloating { resizeControls(controls, floating: false) }
             }
             presentedFloating = isFloating
-            capture?.update(window: isFloating ? panel : nil,
-                            active: isFloating && glassEffect > 0.0001)
         }
 
-        private func makePanel(near controls: NSWindow) -> NSPanel {
-            let visible = (controls.screen ?? NSScreen.main)?.visibleFrame ?? controls.frame
-            let side = min(480, min(visible.width,visible.height)*0.75)
-            // Place the globe to the right of the compact controls when possible.
-            let origin = NSPoint(x: min(visible.maxX-side, max(visible.minX,controls.frame.minX+640)),
-                                 y: min(visible.maxY-side, max(visible.minY,controls.frame.midY-side/2)))
-            let panel = FloatingGlobePanel(contentRect: NSRect(origin: origin, size: NSSize(width: side,height: side)),
-                                           styleMask: [.borderless, .nonactivatingPanel],
-                                           backing: .buffered, defer: false)
-            panel.title = "Floating Snow Globe"
-            panel.identifier = NSUserInterfaceItemIdentifier("snow-globe-floating")
-            panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.level = .floating
-            panel.hidesOnDeactivate = false
-            panel.isExcludedFromWindowsMenu = true
-            panel.collectionBehavior = [.fullScreenAuxiliary]
-            let content = NSView(frame: NSRect(origin: .zero,size: panel.frame.size))
-            panel.contentView = content
-            let drag = GlobeDragView(frame: content.bounds)
-            drag.autoresizingMask = [.width, .height]
-            content.addSubview(drag)
+        /// The sizes the user gives the panel go through the link to the host.
+        func forwardReports(from panel: FloatingSnowGlobePanel) {
+            panel.userDidResize = { [weak self] size in
+                guard let self else { return }
+                self.panelResized(self.sizeLink.panelReported(Double(size)))
+            }
+        }
+
+        private func makePanel(near controls: NSWindow) -> FloatingSnowGlobePanel {
+            let panel = FloatingSnowGlobePanel(options: GlobeSurface.panelOptions(size: sizeLink.size), capture: capture)
+            forwardReports(from: panel)
             self.panel = panel
             return panel
         }
@@ -112,10 +167,14 @@ struct GlobeSurface: NSViewRepresentable {
         private func resizeControls(_ controls: NSWindow, floating: Bool) {
             controls.title = floating ? "Snow Globe Controls" : "Snow Globe"
             controls.titleVisibility = floating ? .visible : .hidden
-            controls.contentMinSize = NSSize(width: 540,height: floating ? 740 : 790)
+            controls.contentMinSize = NSSize(width: 540,height: GlobeSurface.controlsWindowMinimumHeight)
             if floating {
                 let top = controls.frame.maxY
-                controls.setContentSize(NSSize(width: 620,height: 770))
+                // Wider than the smallest width, the controls need no more height.
+                let wanted = NSSize(width: 620,height: GlobeSurface.controlsMinimumHeight)
+                controls.setContentSize(GlobeSurface.openingContentSize(
+                    wanted, visibleHeight: (controls.screen ?? NSScreen.main)?.visibleFrame.height ?? wanted.height,
+                    titleBarHeight: controls.frame.height - controls.contentLayoutRect.height))
                 controls.setFrameOrigin(NSPoint(x: controls.frame.minX,y: top-controls.frame.height))
             } else if let frame = embeddedWindowFrame {
                 controls.setFrame(frame,display: true)
@@ -124,9 +183,6 @@ struct GlobeSurface: NSViewRepresentable {
 
         func invalidate() {
             valid = false
-            panel?.contentView?.subviews.compactMap { $0 as? GlobeDragView }.forEach { $0.cancelDrag() }
-            capture?.update(window: nil,active: false)
-            panel?.orderOut(nil)
             host.removeFromSuperview()
             panel?.close()
             panel = nil
@@ -134,130 +190,60 @@ struct GlobeSurface: NSViewRepresentable {
     }
 }
 
-private final class FloatingGlobePanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
+/// Keeps the host's stored globe size and the floating panel's size in step.
+///
+/// The slider's value reaches the panel a turn of the main loop after the
+/// SwiftUI update that brought it (`present(in:)`); the panel resizes itself
+/// on scroll and pinch and reports the size for the host to store. A report
+/// can therefore come back from the host after the panel has moved on, so the
+/// panel is asked to change only when the host's value differs from the last
+/// one the link knew, and the size is never read back from the window. It
+/// stays a `Double` (`CGFloat` on the Mac) throughout, so nothing drifts by
+/// rounding.
+struct PanelSizeLink: Equatable {
+    /// The size as last given by the host or reported by the panel.
+    private(set) var size: Double
+    private var hasRequest = false
 
-/// Only the visible sphere starts a drag; the transparent corners have no handle.
-private final class GlobeDragView: NSView {
-    private var dragStart: (pointer: NSPoint, window: NSPoint)?
-    private var dragFrames: GlobeDragFrames?
+    init(size: Double) { self.size = size }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = convert(point,from: superview)
-        let radius = min(bounds.width,bounds.height)*0.445
-        return hypot(local.x-bounds.midX,local.y-bounds.midY) <= radius ? self : nil
+    /// A SwiftUI update brought the host's value.
+    mutating func hostChanged(_ value: Double) {
+        guard value != size else { return }
+        size = value
+        hasRequest = true
     }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// The size the panel should take now, if the host asked for one.
+    mutating func takeRequest() -> Double? {
+        defer { hasRequest = false }
+        return hasRequest ? size : nil
+    }
 
-    override func mouseDown(with event: NSEvent) {
-        guard let window else { return }
-        cancelDrag()
-        dragStart = (screenPointer(event),window.frame.origin)
-        if let content = window.contentView, let metal = metalView(in: content) {
-            dragFrames = GlobeDragFrames(view: metal,window: window) { [weak self] in self?.dragFrames = nil }
+    /// Give the panel the size the host asked for, if any, unless it has it already.
+    @MainActor mutating func applyRequest(to panel: FloatingSnowGlobePanel) {
+        if let wanted = takeRequest(), panel.options.size != CGFloat(wanted) {
+            panel.options.size = CGFloat(wanted)
         }
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        guard let window, let start = dragStart else { return }
-        let pointer = screenPointer(event)
-        let origin = NSPoint(x: start.window.x+pointer.x-start.pointer.x,
-                             y: start.window.y+pointer.y-start.pointer.y)
-        if let dragFrames { dragFrames.pendingOrigin = origin }
-        else { window.setFrameOrigin(origin) }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        if dragStart != nil { mouseDragged(with: event) }
-        dragStart = nil
-        dragFrames?.finishAfterFrame = true
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        cancelDrag()
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    func cancelDrag() {
-        dragStart = nil
-        dragFrames?.cancel()
-        dragFrames = nil
-    }
-
-    private func screenPointer(_ event: NSEvent) -> NSPoint {
-        // Real mouse events retain their original Quartz screen position.
-        // Converting queued window-relative coordinates with the window's NEW
-        // frame feeds its last movement back into the next movement.
-        guard let location = event.cgEvent?.location, let primary = NSScreen.screens.first else {
-            return NSEvent.mouseLocation
-        }
-        return NSPoint(x: location.x,y: primary.frame.maxY-location.y)
-    }
-
-    private func metalView(in view: NSView) -> MTKView? {
-        if let metal = view as? MTKView { return metal }
-        for child in view.subviews { if let metal = metalView(in: child) { return metal } }
-        return nil
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds.insetBy(dx: bounds.width*0.055,dy: bounds.height*0.055),cursor: .openHand)
+    /// The panel resized itself; returns what the host should store.
+    mutating func panelReported(_ value: Double) -> Double {
+        size = value
+        hasRequest = false
+        return value
     }
 }
 
-/// Keep panel placement and the refracted pixels on the same display tick.
-/// Coalescing input avoids moving the window ahead of an older Metal drawable.
-private final class GlobeDragFrames: NSObject, MTKViewDelegate {
-    private weak var view: MTKView?
-    private weak var window: NSWindow?
-    private let original: MTKViewDelegate
-    private let previousTransactionMode: Bool
-    private var onFinish: (() -> Void)?
-    var pendingOrigin: NSPoint?
-    var finishAfterFrame = false
+extension NSUserInterfaceItemIdentifier {
+    /// The controls window's identifier.
+    static let controlsWindow = NSUserInterfaceItemIdentifier("snow-globe-controls")
+}
 
-    init?(view: MTKView, window: NSWindow, onFinish: @escaping () -> Void) {
-        guard let original = view.delegate, !view.isPaused else { return nil }
-        self.view = view; self.window = window; self.original = original
-        previousTransactionMode = view.presentsWithTransaction
-        self.onFinish = onFinish
-        super.init()
-        view.presentsWithTransaction = true
-        view.delegate = self
-    }
+extension NSApplication {
+    /// The controls window, once it has been made.
+    var controlsWindow: NSWindow? { windows.first { $0.identifier == .controlsWindow } }
 
-    func draw(in view: MTKView) {
-        guard let window, view.window === window else {
-            cancel(); original.draw(in: view); return
-        }
-        // Acquire a presentation surface before changing position. Waiting for
-        // a busy drawable after moving would expose the previous lens image.
-        guard view.currentDrawable != nil else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let origin = pendingOrigin {
-            pendingOrigin = nil
-            window.setFrameOrigin(origin)
-        }
-        original.draw(in: view)
-        CATransaction.commit()
-        if finishAfterFrame { cancel() }
-    }
-
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        original.mtkView(view,drawableSizeWillChange: size)
-    }
-
-    func cancel() {
-        if let view, view.delegate === self {
-            view.delegate = original
-            view.presentsWithTransaction = previousTransactionMode
-        }
-        let finished = onFinish
-        onFinish = nil
-        finished?()
-    }
+    /// The floating globe's panel, once the globe has floated.
+    var floatingGlobeWindow: NSWindow? { windows.first { $0.identifier == FloatingSnowGlobePanel.windowIdentifier } }
 }

@@ -7,32 +7,149 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A3E91C40B5D2F8E61A04C15 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7A3E91C40B5D2F8E61A04C14 /* Assets.xcassets */; };
+		C1A0DE00000000000000A021 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A020 /* LICENSE */; };
 		0626EC5A5EED1E9B62B7A362 /* DesktopGlassCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D89E369CD7C0098FE7FC41 /* DesktopGlassCaptureTests.swift */; };
 		344A7594AC196B60C8238052 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = A93FCAE84E886141EADDD2E1 /* Fixtures */; };
 		5CBE065F43ACF8EAE5394211 /* SnowGlobe in Frameworks */ = {isa = PBXBuildFile; productRef = 672A2195AF1EA908D7C02485 /* SnowGlobe */; };
 		6D5C7C47D5FC1D701B215B0E /* GlobePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BFF681250D5D98291010E8 /* GlobePresentation.swift */; };
 		77084886E963411EF3459CB9 /* ContextParticlesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFED6580738614A65301449A /* ContextParticlesTests.swift */; };
 		B2CED364AEABCAE678A1BBA6 /* MotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E7FDD31016B2F4DDA372B24 /* MotionTests.swift */; };
+		B4A1E2C3D4E5F60718293A4C /* HashQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A1E2C3D4E5F60718293A4B /* HashQualityTests.swift */; };
+		C1A0DE00000000000000A00C /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A00B /* LayoutTests.swift */; };
+		C1A0DE00000000000000A006 /* ClaudeActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A005 /* ClaudeActivityTests.swift */; };
+		C1A0DE00000000000000A007 /* ClaudeActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A001 /* ClaudeActivity.swift */; };
+		B4A1E2C3D4E5F60718293A7C /* FloatingPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A1E2C3D4E5F60718293A7B /* FloatingPanelTests.swift */; };
+		C1A0DE00000000000000B0FA /* GestureEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0F9 /* GestureEvents.swift */; };
+		C1A0DE00000000000000B106 /* TestGPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B105 /* TestGPU.swift */; };
+		C1A0DE00000000000000B108 /* TestEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B107 /* TestEnvironment.swift */; };
+		C1A0DE00000000000000B10A /* FlurriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B109 /* FlurriesTests.swift */; };
+		C1A0DE00000000000000B0FC /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0FB /* TestSupport.swift */; };
+		C1A0DE00000000000000B0FE /* DemoModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0FD /* DemoModelTests.swift */; };
+		B4A1E2C3D4E5F60718293A6C /* FramePacingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A1E2C3D4E5F60718293A6B /* FramePacingTests.swift */; };
+		B4A1E2C3D4E5F60718293A5C /* ShaderClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A1E2C3D4E5F60718293A5B /* ShaderClockTests.swift */; };
 		C1A54F01EE9F69BD49A8626D /* SnowGlobeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5B499A90A6BD5FBD8019D9 /* SnowGlobeApp.swift */; };
+		C1A0DE00000000000000B100 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0FF /* ContentView.swift */; };
+		C1A0DE00000000000000B102 /* SourceControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B101 /* SourceControls.swift */; };
+		C1A0DE00000000000000B10C /* SignsKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B10B /* SignsKey.swift */; };
+		C1A0DE00000000000000B10D /* SignsKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B10B /* SignsKey.swift */; };
+		C1A0DE00000000000000B104 /* ScreenSaverControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B103 /* ScreenSaverControls.swift */; };
+		C1A0DE00000000000000A011 /* LaunchOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A010 /* LaunchOptions.swift */; };
+		C1A0DE00000000000000A012 /* LaunchOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A010 /* LaunchOptions.swift */; };
+		C1A0DE00000000000000A014 /* LaunchOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A013 /* LaunchOptionsTests.swift */; };
+		C1A0DE00000000000000A016 /* DemoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A015 /* DemoSettings.swift */; };
+		C1A0DE00000000000000A017 /* DemoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A015 /* DemoSettings.swift */; };
+		C1A0DE00000000000000A019 /* DemoSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A018 /* DemoSettingsTests.swift */; };
+		C1A0DE00000000000000A01A /* GlobePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BFF681250D5D98291010E8 /* GlobePresentation.swift */; };
+		C1A0DE00000000000000A01C /* GlobePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A01B /* GlobePresentationTests.swift */; };
+		C1A0DE00000000000000A002 /* ClaudeActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A001 /* ClaudeActivity.swift */; };
 		C5A2E7062EFFADD4C5E5A81A /* RenderValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AFE97BA8E22D2FBD36F2BB3 /* RenderValidation.swift */; };
 		E02524D4887BC130E00EEFFE /* SnowGlobe in Frameworks */ = {isa = PBXBuildFile; productRef = 74F6D208780E035642CFC4E6 /* SnowGlobe */; };
-		F2D25162DB8D10482AEBC693 /* SpeechController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE1EF96B8BB58BA3786C63BE /* SpeechController.swift */; };
 		FB980D0554B3F4174B565EBB /* SnowGlobeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE24EFC797EC1F4BCBBD26EE /* SnowGlobeTests.swift */; };
+		C1A0DE00000000000000B011 /* ScreenSaverSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */; };
+		C1A0DE00000000000000B012 /* ScreenSaverInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B002 /* ScreenSaverInstaller.swift */; };
+		C1A0DE00000000000000B013 /* ScreenSaverSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */; };
+		C1A0DE00000000000000B014 /* ScreenSaverInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B002 /* ScreenSaverInstaller.swift */; };
+		C1A0DE00000000000000B015 /* CloudStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B009 /* CloudStage.swift */; };
+		C1A0DE00000000000000B019 /* SnowGlobeNSViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B00A /* SnowGlobeNSViewTests.swift */; };
+		C1A0DE00000000000000B027 /* CloudStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B009 /* CloudStage.swift */; };
+		C1A0DE00000000000000B016 /* GlobeFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B004 /* GlobeFollower.swift */; };
+		C1A0DE00000000000000B0A1 /* GlobeMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0A0 /* GlobeMirror.swift */; };
+		C1A0DE00000000000000B0A2 /* GlobeMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0A0 /* GlobeMirror.swift */; };
+		C1A0DE00000000000000B0A3 /* GlobeMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0A0 /* GlobeMirror.swift */; };
+		C1A0DE00000000000000B10F /* SmallFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B10E /* SmallFile.swift */; };
+		C1A0DE00000000000000B110 /* SmallFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B10E /* SmallFile.swift */; };
+		C1A0DE00000000000000B111 /* SmallFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B10E /* SmallFile.swift */; };
+		C1A0DE00000000000000B0B1 /* GlobeMirrorPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0B0 /* GlobeMirrorPublisher.swift */; };
+		C1A0DE00000000000000B0B2 /* GlobeMirrorPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0B0 /* GlobeMirrorPublisher.swift */; };
+		C1A0DE00000000000000B0C1 /* GlobeMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0C0 /* GlobeMirrorTests.swift */; };
+		C1A0DE00000000000000B017 /* ScreenSaverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B005 /* ScreenSaverTests.swift */; };
+		C1A0DE00000000000000B018 /* CloudPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B006 /* CloudPresentationTests.swift */; };
+		C1A0DE00000000000000B021 /* SnowGlobeScreenSaverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B003 /* SnowGlobeScreenSaverView.swift */; };
+		C1A0DE00000000000000B022 /* GlobeFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B004 /* GlobeFollower.swift */; };
+		C1A0DE00000000000000B023 /* ScreenSaverSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */; };
+		C1A0DE00000000000000B024 /* SnowGlobe in Frameworks */ = {isa = PBXBuildFile; productRef = C1A0DE00000000000000B030 /* SnowGlobe */; };
+		C1A0DE00000000000000B025 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000A020 /* LICENSE */; };
+		C1A0DE00000000000000B026 /* Snow Globe.saver in Embed Screen Saver */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B007 /* Snow Globe.saver */; };
+		C1A0DE00000000000000B0E3 /* DemoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0D3 /* DemoModel.swift */; };
+		C1A0DE00000000000000B0E7 /* DemoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0DE00000000000000B0D3 /* DemoModel.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		C1A0DE00000000000000B042 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9E8AD1BE715C5BE2FE17244F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C1A0DE00000000000000B040;
+			remoteInfo = "Snow Globe Saver";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C1A0DE00000000000000B034 /* Embed Screen Saver */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C1A0DE00000000000000B026 /* Snow Globe.saver in Embed Screen Saver */,
+			);
+			name = "Embed Screen Saver";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		7A3E91C40B5D2F8E61A04C14 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C1A0DE00000000000000A020 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = SOURCE_ROOT; };
 		0028BC8A17A47F0C4BB61205 /* SnowGlobeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnowGlobeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AFE97BA8E22D2FBD36F2BB3 /* RenderValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderValidation.swift; sourceTree = "<group>"; };
 		2E7FDD31016B2F4DDA372B24 /* MotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTests.swift; sourceTree = "<group>"; };
 		34D89E369CD7C0098FE7FC41 /* DesktopGlassCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopGlassCaptureTests.swift; sourceTree = "<group>"; };
 		5DDDEF9D5FCF0DD04461ECE9 /* Snow Globe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Snow Globe.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		931D586AAEBE49DCFEB1EAC8 /* Snow Globe */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Snow Globe"; path = .; sourceTree = SOURCE_ROOT; };
+		7A3E91C40B5D2F8E61A04C12 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		9C5B499A90A6BD5FBD8019D9 /* SnowGlobeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnowGlobeApp.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B0FF /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B101 /* SourceControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceControls.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B10B /* SignsKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignsKey.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B103 /* ScreenSaverControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverControls.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000A010 /* LaunchOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchOptions.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000A013 /* LaunchOptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LaunchOptionsTests.swift; path = Examples/SnowGlobeDemoTests/LaunchOptionsTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000A015 /* DemoSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSettings.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000A018 /* DemoSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DemoSettingsTests.swift; path = Examples/SnowGlobeDemoTests/DemoSettingsTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000A01B /* GlobePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GlobePresentationTests.swift; path = Examples/SnowGlobeDemoTests/GlobePresentationTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000A001 /* ClaudeActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeActivity.swift; sourceTree = "<group>"; };
 		A93FCAE84E886141EADDD2E1 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fixtures; path = Tests/SnowGlobeTests/Fixtures; sourceTree = SOURCE_ROOT; };
+		B4A1E2C3D4E5F60718293A4B /* HashQualityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashQualityTests.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000A00B /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000A005 /* ClaudeActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClaudeActivityTests.swift; path = Examples/SnowGlobeDemoTests/ClaudeActivityTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000B0FB /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TestSupport.swift; path = Examples/SnowGlobeDemoTests/TestSupport.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000B0FD /* DemoModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DemoModelTests.swift; path = Examples/SnowGlobeDemoTests/DemoModelTests.swift; sourceTree = SOURCE_ROOT; };
+		B4A1E2C3D4E5F60718293A7B /* FloatingPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanelTests.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B0F9 /* GestureEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureEvents.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B105 /* TestGPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestGPU.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B107 /* TestEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestEnvironment.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B109 /* FlurriesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlurriesTests.swift; sourceTree = "<group>"; };
+		B4A1E2C3D4E5F60718293A6B /* FramePacingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacingTests.swift; sourceTree = "<group>"; };
+		B4A1E2C3D4E5F60718293A5B /* ShaderClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderClockTests.swift; sourceTree = "<group>"; };
 		BE24EFC797EC1F4BCBBD26EE /* SnowGlobeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnowGlobeTests.swift; sourceTree = "<group>"; };
-		CE1EF96B8BB58BA3786C63BE /* SpeechController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechController.swift; sourceTree = "<group>"; };
 		DFED6580738614A65301449A /* ContextParticlesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextParticlesTests.swift; sourceTree = "<group>"; };
 		E2BFF681250D5D98291010E8 /* GlobePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobePresentation.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverSettings.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B002 /* ScreenSaverInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSaverInstaller.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B003 /* SnowGlobeScreenSaverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnowGlobeScreenSaverView.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B004 /* GlobeFollower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeFollower.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B0A0 /* GlobeMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeMirror.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B10E /* SmallFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallFile.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B0B0 /* GlobeMirrorPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeMirrorPublisher.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B0C0 /* GlobeMirrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GlobeMirrorTests.swift; path = Examples/SnowGlobeDemoTests/GlobeMirrorTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000B009 /* CloudStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudStage.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B00A /* SnowGlobeNSViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnowGlobeNSViewTests.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B005 /* ScreenSaverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScreenSaverTests.swift; path = Examples/SnowGlobeDemoTests/ScreenSaverTests.swift; sourceTree = SOURCE_ROOT; };
+		C1A0DE00000000000000B006 /* CloudPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudPresentationTests.swift; sourceTree = "<group>"; };
+		C1A0DE00000000000000B007 /* Snow Globe.saver */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Snow Globe.saver"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1A0DE00000000000000B0D3 /* DemoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,6 +169,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1A0DE00000000000000B032 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1A0DE00000000000000B024 /* SnowGlobe in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -59,6 +184,7 @@
 			isa = PBXGroup;
 			children = (
 				5DDDEF9D5FCF0DD04461ECE9 /* Snow Globe.app */,
+				C1A0DE00000000000000B007 /* Snow Globe.saver */,
 				0028BC8A17A47F0C4BB61205 /* SnowGlobeTests.xctest */,
 			);
 			name = Products;
@@ -67,12 +193,23 @@
 		6200FC548F3D08D6579D6A85 = {
 			isa = PBXGroup;
 			children = (
+				7A3E91C40B5D2F8E61A04C11 /* Config */,
 				A93FCAE84E886141EADDD2E1 /* Fixtures */,
+				C1A0DE00000000000000A020 /* LICENSE */,
 				D5623B2BBC834508DB59F97D /* Packages */,
 				F372D9DF9B9DA587F88017FC /* SnowGlobeDemo */,
+				C1A0DE00000000000000B008 /* SnowGlobeSaver */,
 				F75445CD9D5CDD27AF8BBB67 /* SnowGlobeTests */,
 				39D4E5A40AFDAAEB2BFCDE99 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		7A3E91C40B5D2F8E61A04C11 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				7A3E91C40B5D2F8E61A04C12 /* Signing.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		D5623B2BBC834508DB59F97D /* Packages */ = {
@@ -86,21 +223,64 @@
 		F372D9DF9B9DA587F88017FC /* SnowGlobeDemo */ = {
 			isa = PBXGroup;
 			children = (
+				7A3E91C40B5D2F8E61A04C14 /* Assets.xcassets */,
 				E2BFF681250D5D98291010E8 /* GlobePresentation.swift */,
 				9C5B499A90A6BD5FBD8019D9 /* SnowGlobeApp.swift */,
-				CE1EF96B8BB58BA3786C63BE /* SpeechController.swift */,
+				C1A0DE00000000000000B0FF /* ContentView.swift */,
+				C1A0DE00000000000000B101 /* SourceControls.swift */,
+				C1A0DE00000000000000B10B /* SignsKey.swift */,
+				C1A0DE00000000000000B103 /* ScreenSaverControls.swift */,
+				C1A0DE00000000000000A010 /* LaunchOptions.swift */,
+				C1A0DE00000000000000A015 /* DemoSettings.swift */,
+				C1A0DE00000000000000A001 /* ClaudeActivity.swift */,
+				C1A0DE00000000000000B0D3 /* DemoModel.swift */,
+				C1A0DE00000000000000B0A0 /* GlobeMirror.swift */,
+				C1A0DE00000000000000B0B0 /* GlobeMirrorPublisher.swift */,
+				C1A0DE00000000000000B002 /* ScreenSaverInstaller.swift */,
+				C1A0DE00000000000000B001 /* ScreenSaverSettings.swift */,
+				C1A0DE00000000000000B10E /* SmallFile.swift */,
 			);
 			name = SnowGlobeDemo;
 			path = Examples/SnowGlobeDemo;
+			sourceTree = "<group>";
+		};
+		C1A0DE00000000000000B008 /* SnowGlobeSaver */ = {
+			isa = PBXGroup;
+			children = (
+				C1A0DE00000000000000B004 /* GlobeFollower.swift */,
+				C1A0DE00000000000000B009 /* CloudStage.swift */,
+				C1A0DE00000000000000B003 /* SnowGlobeScreenSaverView.swift */,
+			);
+			name = SnowGlobeSaver;
+			path = Examples/SnowGlobeSaver;
 			sourceTree = "<group>";
 		};
 		F75445CD9D5CDD27AF8BBB67 /* SnowGlobeTests */ = {
 			isa = PBXGroup;
 			children = (
 				DFED6580738614A65301449A /* ContextParticlesTests.swift */,
+				C1A0DE00000000000000B006 /* CloudPresentationTests.swift */,
+				C1A0DE00000000000000B005 /* ScreenSaverTests.swift */,
+				C1A0DE00000000000000B0C0 /* GlobeMirrorTests.swift */,
 				34D89E369CD7C0098FE7FC41 /* DesktopGlassCaptureTests.swift */,
+				C1A0DE00000000000000A00B /* LayoutTests.swift */,
+				C1A0DE00000000000000A005 /* ClaudeActivityTests.swift */,
+				C1A0DE00000000000000B0FD /* DemoModelTests.swift */,
+				C1A0DE00000000000000B0FB /* TestSupport.swift */,
+				C1A0DE00000000000000A013 /* LaunchOptionsTests.swift */,
+				C1A0DE00000000000000A018 /* DemoSettingsTests.swift */,
+				C1A0DE00000000000000A01B /* GlobePresentationTests.swift */,
+				B4A1E2C3D4E5F60718293A7B /* FloatingPanelTests.swift */,
+				C1A0DE00000000000000B0F9 /* GestureEvents.swift */,
+				C1A0DE00000000000000B105 /* TestGPU.swift */,
+				C1A0DE00000000000000B107 /* TestEnvironment.swift */,
+				C1A0DE00000000000000B109 /* FlurriesTests.swift */,
+				B4A1E2C3D4E5F60718293A6B /* FramePacingTests.swift */,
+				B4A1E2C3D4E5F60718293A4B /* HashQualityTests.swift */,
 				2E7FDD31016B2F4DDA372B24 /* MotionTests.swift */,
 				1AFE97BA8E22D2FBD36F2BB3 /* RenderValidation.swift */,
+				B4A1E2C3D4E5F60718293A5B /* ShaderClockTests.swift */,
+				C1A0DE00000000000000B00A /* SnowGlobeNSViewTests.swift */,
 				BE24EFC797EC1F4BCBBD26EE /* SnowGlobeTests.swift */,
 			);
 			name = SnowGlobeTests;
@@ -135,11 +315,14 @@
 			buildConfigurationList = 4D9090B90B2C31FC76451ECC /* Build configuration list for PBXNativeTarget "Snow Globe" */;
 			buildPhases = (
 				8BD636975F40D8D58EDE10BF /* Sources */,
+				7A3E91C40B5D2F8E61A04C16 /* Resources */,
 				3F0E58968BC0E1705C2F9B75 /* Frameworks */,
+				C1A0DE00000000000000B034 /* Embed Screen Saver */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C1A0DE00000000000000B041 /* PBXTargetDependency */,
 			);
 			name = "Snow Globe";
 			packageProductDependencies = (
@@ -149,6 +332,26 @@
 			productReference = 5DDDEF9D5FCF0DD04461ECE9 /* Snow Globe.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C1A0DE00000000000000B040 /* Snow Globe Saver */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1A0DE00000000000000B050 /* Build configuration list for PBXNativeTarget "Snow Globe Saver" */;
+			buildPhases = (
+				C1A0DE00000000000000B031 /* Sources */,
+				C1A0DE00000000000000B033 /* Resources */,
+				C1A0DE00000000000000B032 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Snow Globe Saver";
+			packageProductDependencies = (
+				C1A0DE00000000000000B030 /* SnowGlobe */,
+			);
+			productName = "Snow Globe Saver";
+			productReference = C1A0DE00000000000000B007 /* Snow Globe.saver */;
+			productType = "com.apple.product-type.bundle";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -157,16 +360,6 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
-				TargetAttributes = {
-					1EFFDEDA001DFCBABAE7E613 = {
-						DevelopmentTeam = 2NYQ5ZAM48;
-						ProvisioningStyle = Manual;
-					};
-					C5A3E2A9EDCA3495014252CA = {
-						DevelopmentTeam = 2NYQ5ZAM48;
-						ProvisioningStyle = Manual;
-					};
-				};
 			};
 			buildConfigurationList = 5B67472392914A4C8E6D5681 /* Build configuration list for PBXProject "Snow Globe" */;
 			developmentRegion = en;
@@ -187,6 +380,7 @@
 			targets = (
 				C5A3E2A9EDCA3495014252CA /* Snow Globe */,
 				1EFFDEDA001DFCBABAE7E613 /* SnowGlobeTests */,
+				C1A0DE00000000000000B040 /* Snow Globe Saver */,
 			);
 		};
 /* End PBXProject section */
@@ -200,6 +394,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A3E91C40B5D2F8E61A04C16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A3E91C40B5D2F8E61A04C15 /* Assets.xcassets in Resources */,
+				C1A0DE00000000000000A021 /* LICENSE in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1A0DE00000000000000B033 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1A0DE00000000000000B025 /* LICENSE in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -208,9 +419,41 @@
 			buildActionMask = 2147483647;
 			files = (
 				77084886E963411EF3459CB9 /* ContextParticlesTests.swift in Sources */,
+				C1A0DE00000000000000B018 /* CloudPresentationTests.swift in Sources */,
+				C1A0DE00000000000000B017 /* ScreenSaverTests.swift in Sources */,
+				C1A0DE00000000000000B013 /* ScreenSaverSettings.swift in Sources */,
+				C1A0DE00000000000000B111 /* SmallFile.swift in Sources */,
+				C1A0DE00000000000000B014 /* ScreenSaverInstaller.swift in Sources */,
+				C1A0DE00000000000000B015 /* CloudStage.swift in Sources */,
+				C1A0DE00000000000000B019 /* SnowGlobeNSViewTests.swift in Sources */,
+				C1A0DE00000000000000B016 /* GlobeFollower.swift in Sources */,
+				C1A0DE00000000000000B0A3 /* GlobeMirror.swift in Sources */,
+				C1A0DE00000000000000B0B2 /* GlobeMirrorPublisher.swift in Sources */,
+				C1A0DE00000000000000B0C1 /* GlobeMirrorTests.swift in Sources */,
 				0626EC5A5EED1E9B62B7A362 /* DesktopGlassCaptureTests.swift in Sources */,
+				C1A0DE00000000000000A00C /* LayoutTests.swift in Sources */,
+				C1A0DE00000000000000A006 /* ClaudeActivityTests.swift in Sources */,
+				C1A0DE00000000000000B0FE /* DemoModelTests.swift in Sources */,
+				C1A0DE00000000000000B0FC /* TestSupport.swift in Sources */,
+				C1A0DE00000000000000A007 /* ClaudeActivity.swift in Sources */,
+				C1A0DE00000000000000B0E7 /* DemoModel.swift in Sources */,
+				C1A0DE00000000000000B10D /* SignsKey.swift in Sources */,
+				C1A0DE00000000000000A012 /* LaunchOptions.swift in Sources */,
+				C1A0DE00000000000000A014 /* LaunchOptionsTests.swift in Sources */,
+				C1A0DE00000000000000A017 /* DemoSettings.swift in Sources */,
+				C1A0DE00000000000000A019 /* DemoSettingsTests.swift in Sources */,
+				C1A0DE00000000000000A01A /* GlobePresentation.swift in Sources */,
+				C1A0DE00000000000000A01C /* GlobePresentationTests.swift in Sources */,
+				B4A1E2C3D4E5F60718293A7C /* FloatingPanelTests.swift in Sources */,
+				C1A0DE00000000000000B0FA /* GestureEvents.swift in Sources */,
+				C1A0DE00000000000000B106 /* TestGPU.swift in Sources */,
+				C1A0DE00000000000000B108 /* TestEnvironment.swift in Sources */,
+				C1A0DE00000000000000B10A /* FlurriesTests.swift in Sources */,
+				B4A1E2C3D4E5F60718293A6C /* FramePacingTests.swift in Sources */,
+				B4A1E2C3D4E5F60718293A4C /* HashQualityTests.swift in Sources */,
 				B2CED364AEABCAE678A1BBA6 /* MotionTests.swift in Sources */,
 				C5A2E7062EFFADD4C5E5A81A /* RenderValidation.swift in Sources */,
+				B4A1E2C3D4E5F60718293A5C /* ShaderClockTests.swift in Sources */,
 				FB980D0554B3F4174B565EBB /* SnowGlobeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -221,11 +464,44 @@
 			files = (
 				6D5C7C47D5FC1D701B215B0E /* GlobePresentation.swift in Sources */,
 				C1A54F01EE9F69BD49A8626D /* SnowGlobeApp.swift in Sources */,
-				F2D25162DB8D10482AEBC693 /* SpeechController.swift in Sources */,
+				C1A0DE00000000000000B100 /* ContentView.swift in Sources */,
+				C1A0DE00000000000000B102 /* SourceControls.swift in Sources */,
+				C1A0DE00000000000000B10C /* SignsKey.swift in Sources */,
+				C1A0DE00000000000000B104 /* ScreenSaverControls.swift in Sources */,
+				C1A0DE00000000000000A011 /* LaunchOptions.swift in Sources */,
+				C1A0DE00000000000000A016 /* DemoSettings.swift in Sources */,
+				C1A0DE00000000000000A002 /* ClaudeActivity.swift in Sources */,
+				C1A0DE00000000000000B0E3 /* DemoModel.swift in Sources */,
+				C1A0DE00000000000000B012 /* ScreenSaverInstaller.swift in Sources */,
+				C1A0DE00000000000000B011 /* ScreenSaverSettings.swift in Sources */,
+				C1A0DE00000000000000B10F /* SmallFile.swift in Sources */,
+				C1A0DE00000000000000B0A1 /* GlobeMirror.swift in Sources */,
+				C1A0DE00000000000000B0B1 /* GlobeMirrorPublisher.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1A0DE00000000000000B031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1A0DE00000000000000B022 /* GlobeFollower.swift in Sources */,
+				C1A0DE00000000000000B0A2 /* GlobeMirror.swift in Sources */,
+				C1A0DE00000000000000B027 /* CloudStage.swift in Sources */,
+				C1A0DE00000000000000B023 /* ScreenSaverSettings.swift in Sources */,
+				C1A0DE00000000000000B110 /* SmallFile.swift in Sources */,
+				C1A0DE00000000000000B021 /* SnowGlobeScreenSaverView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C1A0DE00000000000000B041 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C1A0DE00000000000000B040 /* Snow Globe Saver */;
+			targetProxy = C1A0DE00000000000000B042 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1F5DD2BD23318EAC9F4FD312 /* Release */ = {
@@ -241,7 +517,6 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.swryder.SnowGlobe;
 				PRODUCT_NAME = "Snow Globe";
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = minimal;
@@ -266,6 +541,7 @@
 		};
 		7C115A583FA166D6A337E723 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7A3E91C40B5D2F8E61A04C12 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -297,11 +573,8 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Apple Development: Scott Ryder (P89GW6LDHS)";
-				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 2NYQ5ZAM48;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -359,7 +632,6 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.swryder.SnowGlobe;
 				PRODUCT_NAME = "Snow Globe";
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = minimal;
@@ -368,6 +640,7 @@
 		};
 		DE7096BC1A5376152C2B0B0F /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7A3E91C40B5D2F8E61A04C12 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -399,11 +672,8 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Apple Development: Scott Ryder (P89GW6LDHS)";
-				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 2NYQ5ZAM48;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -422,6 +692,42 @@
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C1A0DE00000000000000B051 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Snow Globe";
+				INFOPLIST_KEY_NSPrincipalClass = SnowGlobeScreenSaverView;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).ScreenSaver";
+				PRODUCT_MODULE_NAME = SnowGlobeSaver;
+				PRODUCT_NAME = "Snow Globe";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				WRAPPER_EXTENSION = saver;
+			};
+			name = Debug;
+		};
+		C1A0DE00000000000000B052 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Snow Globe";
+				INFOPLIST_KEY_NSPrincipalClass = SnowGlobeScreenSaverView;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).ScreenSaver";
+				PRODUCT_MODULE_NAME = SnowGlobeSaver;
+				PRODUCT_NAME = "Snow Globe";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				WRAPPER_EXTENSION = saver;
 			};
 			name = Release;
 		};
@@ -455,6 +761,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		C1A0DE00000000000000B050 /* Build configuration list for PBXNativeTarget "Snow Globe Saver" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1A0DE00000000000000B051 /* Debug */,
+				C1A0DE00000000000000B052 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -470,6 +785,10 @@
 			productName = SnowGlobe;
 		};
 		74F6D208780E035642CFC4E6 /* SnowGlobe */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SnowGlobe;
+		};
+		C1A0DE00000000000000B030 /* SnowGlobe */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SnowGlobe;
 		};

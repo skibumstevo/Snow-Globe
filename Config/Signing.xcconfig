@@ -1,0 +1,19 @@
+// Code signing for the Snow Globe demo app and tests.
+//
+// The defaults below sign "to run locally" (ad hoc), which needs no Apple
+// certificate, so the project builds on any Mac as checked in.
+//
+// To sign with your own Apple Development certificate, copy
+// Local.xcconfig.example to Local.xcconfig in this folder and fill it in.
+// Local.xcconfig is ignored by git, so personal identities never get
+// committed. A properly signed app lets macOS remember the Screen Recording
+// permission across rebuilds; an ad hoc app is asked again after each build.
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.swryder.SnowGlobe
+
+// Optional personal overrides. The "?" means the build carries on quietly
+// when the file does not exist.
+#include? "Local.xcconfig"

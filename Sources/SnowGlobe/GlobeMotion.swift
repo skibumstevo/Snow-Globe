@@ -17,8 +17,9 @@ public final class GlobeMotion: @unchecked Sendable {
 
     public init() {}
 
-    /// Feed device motion at the sensor's cadence. Stale acceleration fades out
-    /// after 100 ms; the last gravity direction is retained until reset.
+    /// Feed device motion at the sensor's cadence. Acceleration holds for 100 ms
+    /// after the last update, then fades out by 250 ms; the last gravity
+    /// direction is retained until reset.
     public func update(acceleration: SIMD3<Float>, gravity: SIMD3<Float> = SIMD3(0, -1, 0)) {
         store(acceleration: acceleration, gravity: gravity, at: CACurrentMediaTime())
     }
@@ -84,6 +85,13 @@ struct GlobeWindowMotion {
     private var velocity = SIMD2<Float>.zero
     private var acceleration = SIMD3<Float>.zero
 
+    /// Where a window is, for sampling: its center. A window resized around
+    /// its center (the floating globe scrolled or pinched to a new size) has
+    /// not moved, so it does not stir the snow; its origin would have.
+    static func position(of frame: CGRect) -> SIMD2<Double> {
+        SIMD2(Double(frame.midX), Double(frame.midY))
+    }
+
     mutating func sample(position: SIMD2<Double>, radius: Double, window: Int, at time: Double) -> SIMD3<Float> {
         let dt = time - previousTime
         defer {
@@ -100,6 +108,10 @@ struct GlobeWindowMotion {
             acceleration = .zero
             return .zero
         }
+        // Window velocity in globe radii per second, clamped to 12 radii/s, then
+        // filtered at 30/s (33 ms time constant). Its change gives the force on
+        // the snow (opposite the window's acceleration), limited to 24 radii/s^2
+        // and filtered at 22/s; below 0.04 it counts as no motion.
         let raw = SIMD2<Float>((position - previousPosition) / radius / dt)
         let measured = simd_clamp(raw, SIMD2(repeating: -12), SIMD2(repeating: 12))
         let filtered = velocity + (measured - velocity) * Float(1 - exp(-dt * 30))
