@@ -1,5 +1,6 @@
 import Sparkle
 import SwiftUI
+import UserNotifications
 
 @main
 enum SnowGlobeApp {
@@ -45,13 +46,21 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// Looks for updates of the app; nil in a copy that does not take them
     /// (see UpdateSettings).
     private var updater: SPUStandardUpdaterController?
+    /// The update that Sparkle found by itself and has not shown yet, with
+    /// the menu line, the dot and the notification that stand for it.
+    private var updateSign = UpdateSign() {
+        didSet { if updateSign != oldValue { showUpdateSign() } }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LaunchOptions.current.report()
         // Sparkle keeps its own schedule: it asks at the second start whether
         // to check automatically and checks only as the answer allows.
         if UpdateSettings.takesUpdates(info: Bundle.main.infoDictionary) {
-            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+            // Set while the app finishes launching, so that a click on the
+            // notification that started the app reaches it.
+            UNUserNotificationCenter.current().delegate = self
         }
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
@@ -120,7 +129,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
     private func makeStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "snowflake", accessibilityDescription: "Snow Globe")
+        item.button?.image = updateSign.statusImage
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -128,9 +137,17 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     }
 
     /// Rebuilt each time it opens, so the checkmark follows the source and
-    /// the update is offered while the screen saver is of another build.
+    /// the updates are offered while they wait: the app's, and the screen
+    /// saver's while it is of another build.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if let title = updateSign.menuTitle, let updater {
+            // Brings Sparkle's window with the waiting update to the front.
+            let update = menu.addItem(withTitle: title, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                                      keyEquivalent: "")
+            update.target = updater
+            menu.addItem(.separator())
+        }
         menu.addItem(withTitle: "Show Controls", action: #selector(showControls), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let heading = menu.addItem(withTitle: "Activity Source", action: nil, keyEquivalent: "")
@@ -166,6 +183,51 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
                               keyEquivalent: "")
         item.target = updater
         return item
+    }
+
+    /// The menu line, the dot and the notification follow the update that
+    /// waits.
+    private func showUpdateSign() {
+        statusItem?.button?.image = updateSign.statusImage
+        removeUpdateNotification()
+        if updateSign.isWaiting { postUpdateNotification(for: updateSign) }
+    }
+
+    /// Takes the notification away, shown or still to be shown.
+    private func removeUpdateNotification() {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [UpdateSign.notificationIdentifier])
+        center.removePendingNotificationRequests(withIdentifiers: [UpdateSign.notificationIdentifier])
+    }
+
+    /// One banner for an update that waits, if macOS allows Snow Globe's
+    /// notifications. When Sparkle shows its window at once, the window
+    /// becomes key and Sparkle reports the update seen before the call that
+    /// reported it found has returned, so nothing is posted before the main
+    /// queue's next turn. Asking macOS and posting are asynchronous: the
+    /// update is checked to wait still before the post, and the notification
+    /// is taken away again if the update stopped waiting while it was posted.
+    private func postUpdateNotification(for sign: UpdateSign) {
+        guard let body = sign.notificationBody else { return }
+        DispatchQueue.main.async {
+            guard self.updateSign == sign else { return }
+            let center = UNUserNotificationCenter.current()
+            center.requestAuthorization(options: [.alert]) { allowed, _ in
+                guard allowed else { return }
+                DispatchQueue.main.async {
+                    guard self.updateSign == sign else { return }
+                    let content = UNMutableNotificationContent()
+                    content.title = UpdateSign.notificationTitle
+                    content.body = body
+                    let request = UNNotificationRequest(identifier: UpdateSign.notificationIdentifier, content: content, trigger: nil)
+                    center.add(request) { _ in
+                        DispatchQueue.main.async {
+                            if self.updateSign != sign { self.removeUpdateNotification() }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @objc private func showControls() { showWindow() }
@@ -248,4 +310,51 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     // Closing the controls keeps the app (and a floating globe) running; the
     // menu-bar item brings the controls back or quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+// Sparkle keeps a regular app's scheduled update back until the app is
+// active; these calls tell the app when such an update waits and when it no
+// longer does. Sparkle makes them on the main thread.
+extension SnowGlobeWindowController: SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                   state: SPUUserUpdateState) {
+        updateSign.updateFound(displayVersion: update.displayVersionString, userInitiated: state.userInitiated)
+    }
+
+    func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
+        updateSign.updateNoLongerWaits()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        updateSign.updateNoLongerWaits()
+    }
+
+    /// Sparkle schedules checks only while automatic checks are on, so macOS
+    /// asks whether Snow Globe may send notifications only after the person
+    /// chose Check Automatically. Asking again shows nothing.
+    func updater(_ updater: SPUUpdater, willScheduleUpdateCheckAfterDelay delay: TimeInterval) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+    }
+}
+
+extension SnowGlobeWindowController: UNUserNotificationCenterDelegate {
+    /// The banner shows while Snow Globe is the active app too, since Sparkle
+    /// keeps an update back then as well until the app next becomes active.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(notification.request.identifier == UpdateSign.notificationIdentifier ? [.banner, .list] : [])
+    }
+
+    /// A click on the banner brings Sparkle's window with the update to the
+    /// front; after the app was quit, it checks as Check for Updates… does.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier == UpdateSign.notificationIdentifier,
+           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            Task { @MainActor in self.updater?.checkForUpdates(nil) }
+        }
+        completionHandler()
+    }
 }
