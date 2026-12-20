@@ -1,10 +1,11 @@
 // The welcome: three pages in one window. A welcome in words: what Snow
-// Globe does, what it follows right now, where everything else is and what
-// it reads; how to move and size the globe; and what the globe shows, with
-// two switches, Differentiate without color and Open at login. It opens by
+// Globe does, what it follows right now, where everything else is (the
+// globe's menu, on a right-click) and what it reads; how to move and size the
+// globe and open its menu; and what the globe shows, with three switches,
+// Differentiate without color, Open at login and Menu bar icon. It opens by
 // itself at a first launch, in the middle of the screen with the floating
 // globe to its right; after a quit while it was open, at the page it was on,
-// beside the globe; and from the snowflake's menu at any time.
+// beside the globe; and from the app's menu at any time.
 
 import SnowGlobe
 import SwiftUI
@@ -17,7 +18,7 @@ enum Welcome {
     static let gap: CGFloat = 24
 
     /// What follows "Right now:" while the globe does not follow Claude.
-    static let notFollowing = "not following Claude Code. Choose Claude under ❄ in the menu bar."
+    static let notFollowing = "not following Claude Code. Choose Claude in the globe's menu."
 
     /// What follows "Right now:": what `claude` says while it is followed
     /// (the summary the controls and the menu show), else `notFollowing`.
@@ -155,6 +156,8 @@ struct WelcomePages: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var pager: WelcomePager
     @ObservedObject var login: OpenAtLogin
+    /// The app's one choice of where its icon is, shared with the controls.
+    @ObservedObject var icons: IconPlaceChoice
     /// Done: the person closes the welcome.
     let done: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -197,7 +200,7 @@ struct WelcomePages: View {
         switch page {
         case 1: WelcomeWords(model: model, look: look)
         case 2: MoveItSizeIt(look: look)
-        default: WhatItShows(model: model, login: login, look: look)
+        default: WhatItShows(model: model, login: login, icons: icons, look: look)
         }
     }
 }
@@ -258,7 +261,7 @@ private struct PageTitle: View {
 }
 
 /// Page 1: a welcome in words. What Snow Globe does, what it follows right
-/// now, where everything else is, and what it reads.
+/// now, where everything else is (the globe's menu), and what it reads.
 private struct WelcomeWords: View {
     @ObservedObject var model: DemoModel
     let look: WelcomeLook
@@ -272,8 +275,8 @@ private struct WelcomeWords: View {
                 .padding(.top, 5)
             VStack(alignment: .leading, spacing: 22) {
                 RightNowLine(claude: model.claude, isFollowing: model.monitor != nil, look: look)
-                SymbolRow(symbol: "snowflake", name: "In the menu bar",
-                          words: "Everything else is under the snowflake in the menu bar: the controls, this welcome again, and Quit.",
+                SymbolRow(symbol: "contextualmenu.and.cursorarrow", name: "Right-click the globe",
+                          words: "Everything else is in the globe's menu: the controls, this welcome again, and Quit.",
                           look: look)
                 SymbolRow(symbol: "lock", name: "On this Mac only",
                           words: "Snow Globe sees which Claude Code sessions are open on this Mac and whether they are working. It never reads your conversations, and none of this leaves your Mac.",
@@ -310,7 +313,8 @@ private struct SymbolRow: View {
     }
 }
 
-/// Page 2: the three gestures, in the middle of the room under the title.
+/// Page 2: the four gestures, two by two, in the middle of the room under
+/// the title. Two to a row leaves each caption room for two lines at most.
 private struct MoveItSizeIt: View {
     let look: WelcomeLook
 
@@ -318,17 +322,21 @@ private struct MoveItSizeIt: View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(text: "Move it, size it", look: look)
             VStack(spacing: 22) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(GlobeGesture.allCases) { gesture in
-                        VStack(spacing: 6) {
-                            GestureDrawing(gesture: gesture, look: look, size: 124).accessibilityHidden(true)
-                            Text(gesture.words)
-                                .font(.system(size: 12)).foregroundStyle(look.words)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    ForEach([[GlobeGesture.drag, .resize], [.doubleClick, .menu]], id: \.self) { row in
+                        GridRow(alignment: .top) {
+                            ForEach(row) { gesture in
+                                VStack(spacing: 6) {
+                                    GestureDrawing(gesture: gesture, look: look, size: 88).accessibilityHidden(true)
+                                    Text(gesture.words)
+                                        .font(.system(size: 12)).foregroundStyle(look.words)
+                                        .multilineTextAlignment(.center)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .accessibilityElement(children: .combine)
+                            }
                         }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
                     }
                 }
                 Text("Try them now. The globe is right there.")
@@ -342,12 +350,13 @@ private struct MoveItSizeIt: View {
 
 /// The switches of page 3, under the key.
 enum WelcomeSwitch {
-    case differentiateWithoutColor, openAtLogin
+    case differentiateWithoutColor, openAtLogin, menuBarIcon
 
     var name: String {
         switch self {
         case .differentiateWithoutColor: return "Differentiate without color"
         case .openAtLogin: return "Open at login"
+        case .menuBarIcon: return "Menu bar icon"
         }
     }
 
@@ -356,6 +365,7 @@ enum WelcomeSwitch {
         switch self {
         case .differentiateWithoutColor: return "Adds shapes: a ripple for Needs you, an open ring for Finished."
         case .openAtLogin: return "Starts Snow Globe when you log in, so the globe is always there."
+        case .menuBarIcon: return "Adds a snowflake to the menu bar, with the globe's menu."
         }
     }
 
@@ -363,26 +373,30 @@ enum WelcomeSwitch {
     var help: String? {
         switch self {
         case .differentiateWithoutColor: return Sign.switchHelp
-        case .openAtLogin: return nil
+        case .openAtLogin, .menuBarIcon: return nil
         }
     }
 
     /// What the switch shows and sets: the model's Differentiate without
-    /// color, or the app's one Open at login.
-    @MainActor func isOn(model: DemoModel, login: OpenAtLogin) -> Binding<Bool> {
+    /// color, the app's one Open at login, or whether the snowflake is shown
+    /// (`IconPlaceChoice.showsMenuBarIcon`).
+    @MainActor func isOn(model: DemoModel, login: OpenAtLogin, icons: IconPlaceChoice) -> Binding<Bool> {
         switch self {
         case .differentiateWithoutColor:
             return Binding(get: { model.differentiatesWithoutColor }, set: { model.differentiatesWithoutColor = $0 })
         case .openAtLogin:
             return Binding(get: { login.isOn }, set: { login.set($0) })
+        case .menuBarIcon:
+            return Binding(get: { icons.showsMenuBarIcon }, set: { icons.showsMenuBarIcon = $0 })
         }
     }
 }
 
-/// Page 3: the key of what the globe shows, and under it the two switches.
+/// Page 3: the key of what the globe shows, and under it the three switches.
 private struct WhatItShows: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var login: OpenAtLogin
+    @ObservedObject var icons: IconPlaceChoice
     let look: WelcomeLook
 
     var body: some View {
@@ -411,6 +425,7 @@ private struct WhatItShows: View {
                 }
             }
             .padding(.top, 18)
+            switchRow(.menuBarIcon).padding(.top, 18)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -421,7 +436,7 @@ private struct WhatItShows: View {
         OptionRow(name: kind.name, look: look) {
             OptionLine(text: kind.words, look: look)
         } control: {
-            let toggle = Toggle(kind.name, isOn: kind.isOn(model: model, login: login))
+            let toggle = Toggle(kind.name, isOn: kind.isOn(model: model, login: login, icons: icons))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityHint(kind.words)
             if let help = kind.help { toggle.help(help) } else { toggle }
@@ -489,14 +504,6 @@ private struct WelcomeLook {
     var grain: Color { dark ? Color(white: 0.93) : Color(white: 0.45) }
 }
 
-/// `words` with each ❄ drawn as the snowflake of the menu bar.
-private func withSnowflake(_ words: String) -> Text {
-    let parts = words.split(separator: "❄", omittingEmptySubsequences: false)
-    return parts.dropFirst().reduce(Text(String(parts[0]))) { text, part in
-        Text("\(text)\(Image(systemName: "snowflake"))\(String(part))")
-    }
-}
-
 /// "Right now:" and what the globe follows, kept current by observing
 /// Claude's monitor itself.
 private struct RightNowLine: View {
@@ -505,7 +512,7 @@ private struct RightNowLine: View {
     let look: WelcomeLook
 
     var body: some View {
-        let now = withSnowflake(Welcome.rightNow(isFollowing ? claude : nil))
+        let now = Text(Welcome.rightNow(isFollowing ? claude : nil))
         Text("\(Text("Right now:").fontWeight(.medium).foregroundStyle(look.foreground)) \(now.foregroundStyle(look.secondary))")
             .font(.system(size: 13)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
@@ -620,8 +627,8 @@ private struct SnowGlyph: View {
 // MARK: - The gestures
 
 /// The floating globe's gestures.
-private enum GlobeGesture: CaseIterable, Identifiable {
-    case drag, resize, doubleClick
+private enum GlobeGesture: Identifiable {
+    case drag, resize, doubleClick, menu
     var id: Self { self }
 
     var words: String {
@@ -629,6 +636,7 @@ private enum GlobeGesture: CaseIterable, Identifiable {
         case .drag: return "Drag to move"
         case .resize: return "Scroll or pinch to resize"
         case .doubleClick: return "Double-click for full size, again to go back"
+        case .menu: return "Right-click for the menu"
         }
     }
 }
@@ -648,6 +656,19 @@ private struct GestureDrawing: View {
             .overlay(Circle().strokeBorder(look.tint.opacity(dashed ? 0.45 : 0.6),
                                            style: StrokeStyle(lineWidth: 1.2, dash: dashed ? [3, 3] : [])))
             .frame(width: side, height: side)
+    }
+
+    /// A menu opened at the pointer: a panel with three lines in it.
+    private func menu(_ s: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: s * 0.07) {
+            ForEach([0.26, 0.20, 0.24], id: \.self) { width in
+                Capsule().fill(look.foreground.opacity(0.55)).frame(width: s * width, height: s * 0.03)
+            }
+        }
+        .padding(s * 0.06)
+        .frame(width: s * 0.38, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: s * 0.04).fill(look.background))
+        .overlay(RoundedRectangle(cornerRadius: s * 0.04).strokeBorder(look.foreground.opacity(0.4), lineWidth: 1))
     }
 
     private func symbol(_ name: String, _ points: CGFloat, _ color: Color, weight: Font.Weight = .regular) -> some View {
@@ -673,6 +694,10 @@ private struct GestureDrawing: View {
                 globe(s * 0.46)
                 symbol("arrow.up.left.and.arrow.down.right", s * 0.62, look.foreground.opacity(0.45), weight: .light)
                 symbol("cursorarrow.click.2", s * 0.26, look.foreground).offset(x: s * 0.06, y: s * 0.04)
+            case .menu:
+                globe(s * 0.56).offset(x: -s * 0.17, y: -s * 0.08)
+                menu(s).offset(x: s * 0.24, y: s * 0.15)
+                symbol("cursorarrow", s * 0.2, look.foreground).offset(x: s * 0.07, y: s * 0.01)
             }
         }
         .frame(width: s, height: s)

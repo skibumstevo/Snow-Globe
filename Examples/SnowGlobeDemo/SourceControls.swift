@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// Activity source, what Claude's source sees with the key to its signs,
-/// and the login switch.
+/// the login switch, and where the app's icon is.
 struct SourceControls: View {
     @ObservedObject var model: DemoModel
     let foreground: Color
     let secondary: Color
     /// The app's one Open at login, shared with the welcome.
     @ObservedObject var login: OpenAtLogin
+    /// Where the app's icon is, shared with the welcome.
+    @ObservedObject var icons: IconPlaceChoice
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -43,6 +45,32 @@ struct SourceControls: View {
                         .controlSize(.small)
                 }
             }
+            IconPlaceRow(icons: icons, secondary: secondary).padding(.top, 9)
+        }
+    }
+}
+
+/// Show in: where the app's icon is, with the line under it.
+struct IconPlaceRow: View {
+    @ObservedObject var icons: IconPlaceChoice
+    let secondary: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text("Show in").font(.system(size: 11, weight: .medium)).foregroundStyle(secondary)
+                Picker("Show in", selection: $icons.place) {
+                    ForEach(IconPlace.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 210)
+                Spacer()
+            }
+            Text("Where Snow Globe's icon is. The globe has the menu in all three.")
+                .font(.system(size: 11)).foregroundStyle(secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

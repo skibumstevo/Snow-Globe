@@ -212,17 +212,16 @@ final class TuningSaver {
 ///
 /// A first launch is a start that finds neither a saved tuning nor a chosen
 /// activity source. It writes down what it starts with (the globe floating,
-/// following Claude, the welcome open at its first page) before anything
-/// reads the settings, so every later start, and the rest of this one, finds
-/// them remembered as usual.
+/// following Claude, the icon in the Dock alone, the welcome open at its
+/// first page) before anything reads the settings, so every later start, and
+/// the rest of this one, finds them remembered as usual.
 ///
 /// The reset forgets everything the app remembers in its own UserDefaults
-/// domain (tuning, floating position and size, activity source, the
-/// welcome's page), and the
-/// look it passed on to the screen saver, so the next start is a first
-/// launch again. Open at login is a system setting and is left as it is,
-/// and an installed screen saver stays installed (it goes back to its
-/// default look).
+/// domain (tuning, floating position and size, activity source, where the
+/// icon is, the welcome's page), and the look it passed on to the screen
+/// saver, so the next start is a first launch again. Open at login is a
+/// system setting and is left as it is, and an installed screen saver stays
+/// installed (it goes back to its default look).
 enum DemoSettings {
     /// True once this process is about to restart for a reset; nothing is
     /// saved after that, so the quitting copy cannot write old values back.
@@ -236,15 +235,17 @@ enum DemoSettings {
     }
 
     /// At a first launch, writes down what it starts with: `DemoTuning.firstLaunch`,
-    /// Claude as the activity source, and the welcome at its first page,
-    /// which the start then opens. Returns whether it was a first launch; at
-    /// any other start it writes nothing. Launch options are not written:
-    /// they win over these as over anything remembered.
+    /// Claude as the activity source, `IconPlace.firstLaunch`, and the
+    /// welcome at its first page, which the start then opens. Returns
+    /// whether it was a first launch; at any other start it writes nothing.
+    /// Launch options are not written: they win over these as over anything
+    /// remembered.
     @discardableResult
     @MainActor static func beginFirstLaunch(_ defaults: UserDefaults = .standard) -> Bool {
         guard isFirstLaunch(defaults) else { return false }
         DemoTuning.firstLaunch.save(to: defaults)
         defaults.set(ActivitySource.claude.rawValue, forKey: DemoModel.sourceKey)
+        defaults.set(IconPlace.firstLaunch.rawValue, forKey: IconPlace.key)
         WelcomePager.remember(1, in: defaults)
         return true
     }

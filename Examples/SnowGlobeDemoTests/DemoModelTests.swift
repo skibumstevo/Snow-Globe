@@ -209,7 +209,8 @@ final class DemoModelTests: XCTestCase {
         let mac = FakeMac(false)
         let model = model(.claude, claude: FakeSource(), defaults: defaults, mac: mac)
         let login = OpenAtLogin(item: .standIn)
-        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults), login: login, done: {})
+        let icons = IconPlaceChoice(defaults: defaults)
+        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults), login: login, icons: icons, done: {})
         var host: NSHostingView<WelcomePages>? = NSHostingView(rootView: pages)
         host?.frame = NSRect(origin: .zero, size: host?.fittingSize ?? .zero)
         host?.layoutSubtreeIfNeeded()
@@ -220,7 +221,7 @@ final class DemoModelTests: XCTestCase {
         mac.set(true)
         XCTAssertTrue(model.differentiatesWithoutColor, "Showing the pages ended the following of the Mac")
 
-        WelcomeSwitch.differentiateWithoutColor.isOn(model: model, login: login).wrappedValue = false
+        WelcomeSwitch.differentiateWithoutColor.isOn(model: model, login: login, icons: icons).wrappedValue = false
         XCTAssertEqual(defaults.object(forKey: DemoModel.differentiatesWithoutColorKey) as? Bool, false)
         mac.set(true)
         XCTAssertFalse(model.differentiatesWithoutColor, "The Mac was followed after the switch was flipped")

@@ -321,6 +321,7 @@ final class DemoSettingsTests: XCTestCase {
         XCTAssertEqual(DemoTuning.key, "DemoTuning")
         XCTAssertEqual(DemoModel.sourceKey, "ActivitySource")
         XCTAssertEqual(WelcomePager.key, "WelcomePage")
+        XCTAssertEqual(IconPlace.key, "IconPlace")
     }
 
     /// A tuning as it is saved, written out by hand, with no value at its

@@ -10,9 +10,13 @@ struct ContentView: View {
     @ObservedObject var desktopGlass: DesktopGlassCapture
     /// The app's one Open at login, shared with the welcome.
     let login: OpenAtLogin
+    /// Where the app's icon is, shared with the welcome.
+    let icons: IconPlaceChoice
     /// The app's one model of the screen saver, shared with the menu and
     /// the question at start, so that they and the controls never disagree.
     @ObservedObject var screenSaver: ScreenSaverControlModel
+    /// The app's menu, which a right-click on the globe opens, floating or here.
+    let globeMenu: NSMenu
     /// Called each time the globe has floated onto the screen.
     let globeFloated: () -> Void
     /// Where the floating globe's center goes the first time it floats, if it
@@ -20,13 +24,15 @@ struct ContentView: View {
     let firstGlobeCenter: (CGFloat) -> NSPoint?
 
     init(model: DemoModel, tuning: DemoTuning, desktopGlass: DesktopGlassCapture, login: OpenAtLogin,
-         screenSaver: ScreenSaverControlModel, globeFloated: @escaping () -> Void,
-         firstGlobeCenter: @escaping (CGFloat) -> NSPoint? = { _ in nil }) {
+         icons: IconPlaceChoice, screenSaver: ScreenSaverControlModel, globeMenu: NSMenu,
+         globeFloated: @escaping () -> Void, firstGlobeCenter: @escaping (CGFloat) -> NSPoint? = { _ in nil }) {
         self.model = model
         _tuning = State(initialValue: tuning)
         self.desktopGlass = desktopGlass
         self.login = login
+        self.icons = icons
         self.screenSaver = screenSaver
+        self.globeMenu = globeMenu
         self.globeFloated = globeFloated
         self.firstGlobeCenter = firstGlobeCenter
     }
@@ -108,7 +114,7 @@ struct ContentView: View {
                                                    contextItems: mirrored.items, contextItemsDescription: model.globe.itemsDescription,
                                                    flurries: mirrored.flurries, accent: mirrored.accent,
                                                    isPaused: model.isWatched),
-                             isFloating: tuning.floating,
+                             isFloating: tuning.floating, menu: globeMenu,
                              glassEffect: tuning.glassEffect,capture: desktopGlass, panelSize: tuning.globeSize,
                              panelResized: { tuning.globeSize = $0 }, floated: globeFloated,
                              firstPanelCenter: firstGlobeCenter)
@@ -118,7 +124,7 @@ struct ContentView: View {
                     .accessibilityValue(stage)
 
                 VStack(spacing: 15) {
-                    SourceControls(model: model, foreground: foreground, secondary: secondary, login: login)
+                    SourceControls(model: model, foreground: foreground, secondary: secondary, login: login, icons: icons)
                     HStack {
                         Toggle("Free-floating globe", isOn: $tuning.floating)
                             .toggleStyle(.switch).controlSize(.small)

@@ -6,6 +6,9 @@ import SnowGlobe
 struct GlobeSurface: NSViewRepresentable {
     let globe: SnowGlobeView
     let isFloating: Bool
+    /// The menu a right-click on the globe opens: on the sphere of the
+    /// floating globe, anywhere on the globe in the controls.
+    var menu: NSMenu?
     let glassEffect: Double
     let capture: DesktopGlassCapture
     /// Side of the floating panel in points.
@@ -29,12 +32,12 @@ struct GlobeSurface: NSViewRepresentable {
     /// The least height of the controls window's content: room at the
     /// smallest width (540) for the controls in their tallest state (the
     /// screen saver's line, Claude's summary line, the key to Claude's signs
-    /// with its switch on a row of its own, and the desktop refraction line
-    /// asking for permission with its button). With the globe floating that
-    /// is the controls alone; embedded, the header and the controls with a
-    /// globe at least 240 points high above them, which comes to the same
-    /// height. A window shorter than this scrolls its content.
-    static let controlsMinimumHeight: CGFloat = 960
+    /// with its switch on a row of its own, the Show in row, and the desktop
+    /// refraction line asking for permission with its button). With the
+    /// globe floating that is the header and the controls, 992 points;
+    /// embedded, the header and the controls with a globe 240 points high
+    /// between them, 1009. A window shorter than this scrolls its content.
+    static let controlsMinimumHeight: CGFloat = 1010
 
     /// The controls window's smallest content height, low enough for the
     /// window to fit a small laptop screen; its content scrolls there.
@@ -92,6 +95,7 @@ struct GlobeSurface: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.host.rootView = globe
         coordinator.isFloating = isFloating
+        coordinator.menu = menu
         coordinator.glassEffect = glassEffect
         coordinator.capture = capture
         coordinator.sizeLink.hostChanged(panelSize)
@@ -115,6 +119,7 @@ struct GlobeSurface: NSViewRepresentable {
         /// The library's floating panel, created the first time the globe floats.
         private(set) var panel: FloatingSnowGlobePanel?
         var isFloating = false
+        var menu: NSMenu?
         var glassEffect = 0.45
         var sizeLink: PanelSizeLink
         var panelResized: (Double) -> Void = { _ in }
@@ -135,8 +140,12 @@ struct GlobeSurface: NSViewRepresentable {
 
         func present(in container: NSView) {
             guard valid, let controls = container.window else { return }
+            // In the panel the menu is the sphere's alone, not its window's
+            // clear corners, where the host is too.
+            host.menu = isFloating ? nil : menu
             if isFloating {
                 let floating = panel ?? makePanel(near: controls)
+                floating.menu = menu
                 sizeLink.applyRequest(to: floating)
                 floating.capture = capture
                 floating.desktopRefraction = glassEffect > 0.0001

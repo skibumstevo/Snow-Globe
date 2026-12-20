@@ -91,12 +91,12 @@ final class GlobePresentationTests: XCTestCase {
     }
 
     /// The controls' least height holds them in their tallest state at the
-    /// smallest width, as measured off screen with Claude as the source: 951
-    /// points floating, and embedded 719 for the header and the controls
-    /// with 240 for the globe above them.
+    /// smallest width, as measured off screen with Claude as the source: 992
+    /// points floating, and embedded 769 for the header and the controls
+    /// with 240 for the globe between them.
     func testTheControlsLeastHeightHoldsTheTallestControls() {
-        XCTAssertGreaterThanOrEqual(GlobeSurface.controlsMinimumHeight, 951, "Floating")
-        XCTAssertGreaterThanOrEqual(GlobeSurface.controlsMinimumHeight, 719 + 240, "Embedded")
+        XCTAssertGreaterThanOrEqual(GlobeSurface.controlsMinimumHeight, 992, "Floating")
+        XCTAssertGreaterThanOrEqual(GlobeSurface.controlsMinimumHeight, 769 + 240, "Embedded")
     }
 
     /// The controls window opens at the size wanted where the screen has

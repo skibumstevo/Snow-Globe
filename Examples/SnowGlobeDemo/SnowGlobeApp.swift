@@ -1,3 +1,4 @@
+import Combine
 import Sparkle
 import SnowGlobe
 import SwiftUI
@@ -10,8 +11,11 @@ enum SnowGlobeApp {
         // Before anything reads the settings.
         let isFirstLaunch = DemoSettings.beginFirstLaunch()
         let application = NSApplication.shared
-        application.setActivationPolicy(.regular)
-        let delegate = SnowGlobeWindowController(isFirstLaunch: isFirstLaunch)
+        // As early as it can be set, before the app finishes launching: with
+        // the menu bar alone the app is an accessory from the start.
+        let icons = IconPlaceChoice()
+        application.setActivationPolicy(icons.place.activationPolicy)
+        let delegate = SnowGlobeWindowController(isFirstLaunch: isFirstLaunch, icons: icons)
         application.delegate = delegate
         withExtendedLifetime(delegate) { application.run() }
     }
@@ -34,7 +38,10 @@ enum SnowGlobeApp {
 }
 
 /// Own the controls window explicitly; the globe can move into a separate panel.
-/// A menu-bar item keeps the app reachable when the controls are closed.
+/// The app's menu (AppMenu) opens on a right-click of the globe, and on the
+/// Dock icon or under the snowflake in the menu bar, whichever of the two is
+/// shown (IconPlace); one of them always is, so the app stays reachable when
+/// the controls are closed and the globe is not floating.
 @MainActor
 final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var window: NSWindow?
@@ -54,7 +61,17 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// welcome.
     private let desktopGlass = DesktopGlassCapture()
     private let login = OpenAtLogin()
+    /// Where the app's icon is, shared by the controls and the welcome.
+    private let icons: IconPlaceChoice
+    private var iconsSubscription: AnyCancellable?
+    /// Keeps the app in front when its Dock icon goes.
+    private let frontKeeper = FrontKeeper()
+    /// The snowflake in the menu bar, while it is shown.
     private var statusItem: NSStatusItem?
+    /// The globe's menu, floating or in the controls; built each time it opens.
+    private let globeMenu = NSMenu()
+    /// The Dock icon's menu; built each time the Dock asks for it.
+    private let dockMenu = NSMenu()
     /// The remembered tuning with the launch options over it, worked out once.
     private lazy var tuningAtLaunch = DemoTuning.atLaunch(saved: DemoTuning.load(), options: LaunchOptions.current,
                                                           largestGlobeSize: GlobeSurface.largestPanelSizeOnAnyScreen())
@@ -65,16 +82,18 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// (see UpdateSettings).
     private var updater: SPUStandardUpdaterController?
     /// Whether Sparkle has an update open, and the update that it found by
-    /// itself and has not shown yet, with the menu line, the dot and the
-    /// notification that stand for it. Only a change of the sign redraws
-    /// them.
+    /// itself and the person has not yet seen, with the menu line, the badge,
+    /// the dot and the notification that stand for it. Only a change of the sign
+    /// redraws them.
     private var updateSession = UpdateSession() {
         didSet { if updateSession.sign != oldValue.sign { showUpdateSign() } }
     }
 
-    init(isFirstLaunch: Bool) {
+    init(isFirstLaunch: Bool, icons: IconPlaceChoice) {
         self.isFirstLaunch = isFirstLaunch
+        self.icons = icons
         super.init()
+        globeMenu.delegate = self
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -105,9 +124,15 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowItem.submenu = windowMenu
         menu.addItem(windowItem)
+        // With the menu bar alone this menu is not shown, but its key
+        // equivalents (Quit, Hide, Minimize, Close) still work in the app's
+        // windows.
         NSApp.mainMenu = menu
         NSApp.windowsMenu = windowMenu
-        makeStatusItem()
+        showIcons(icons.place)
+        iconsSubscription = icons.$place.removeDuplicates().dropFirst().sink { [weak self] place in
+            self?.iconPlaceChanged(to: place)
+        }
         // A floating globe starts on its own (at a first launch and at login
         // too), without the controls taking the front or the focus; it
         // reports when it is on screen. The controls appear when the globe
@@ -154,69 +179,131 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         }
     }
 
+    // MARK: The icons
+
+    /// The one place that shows the app's icons and the sign of a waiting
+    /// update on them: the snowflake, with its dot, where it is shown, and
+    /// the Dock icon's badge where the Dock icon is (the activation policy
+    /// shows the Dock icon itself).
+    private func showIcons(_ place: IconPlace) {
+        if place.showsMenuBarIcon {
+            if statusItem == nil { makeStatusItem() }
+            statusItem?.button?.image = place.menuBarImage(for: updateSession.sign)
+        } else if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+        NSApp.dockTile.badgeLabel = place.dockBadge(for: updateSession.sign)
+    }
+
+    /// The choice changed, in the controls or the welcome, where the person
+    /// has just clicked. When the Dock icon comes or goes, the app is made
+    /// active and the window that was key is brought to the front, which
+    /// matters when the change came while another app was active. When the
+    /// Dock icon goes, macOS may still take the front from the app a moment
+    /// later; `frontKeeper` takes it back.
+    private func iconPlaceChanged(to place: IconPlace) {
+        let front = NSApp.keyWindow
+        let policyChanges = NSApp.activationPolicy() != place.activationPolicy
+        if policyChanges {
+            frontKeeper.policyWillChange(to: place.activationPolicy, keyWindow: front)
+            NSApp.setActivationPolicy(place.activationPolicy)
+        }
+        showIcons(place)
+        guard policyChanges else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        front?.makeKeyAndOrderFront(nil)
+    }
+
     private func makeStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = updateSession.sign.statusImage
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
     }
 
-    /// Rebuilt each time it opens, so the checkmark follows the source and
-    /// the updates are offered while they wait: the app's, and the screen
-    /// saver's while it is of another build.
+    // MARK: The menus
+
+    /// The globe's and the snowflake's menu, rebuilt each time it opens, so
+    /// the checkmark follows the source and the updates are offered while
+    /// they wait: the app's, and the screen saver's while it is of another
+    /// build.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        fill(menu, includingQuit: true)
+    }
+
+    /// The same lines on the Dock icon, which the Dock asks for each time it
+    /// opens its menu; macOS adds Quit there itself.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        fill(dockMenu, includingQuit: false)
+        return dockMenu
+    }
+
+    /// `menu` with the app's menu's lines as they are now.
+    private func fill(_ menu: NSMenu, includingQuit: Bool) {
+        screenSaver.refresh()
+        let lines = AppMenu(waitingUpdate: updateSession.sign.menuTitle, takesUpdates: updater != nil, source: model.source,
+                            summary: model.monitor?.state.summary,
+                            screenSaverIsOfAnotherBuild: screenSaver.status == .otherBuild)
+            .lines(includingQuit: includingQuit)
         menu.removeAllItems()
-        if let title = updateSession.sign.menuTitle, let updater {
-            // Brings Sparkle's window with the waiting update to the front.
-            let update = menu.addItem(withTitle: title, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-                                      keyEquivalent: "")
-            update.target = updater
-            menu.addItem(.separator())
+        for line in lines { menu.addItem(item(for: line)) }
+    }
+
+    private func item(for line: AppMenu.Line) -> NSMenuItem {
+        let title = line.title ?? ""
+        func make(_ action: Selector?, target: AnyObject? = nil, keyEquivalent: String = "") -> NSMenuItem {
+            let made = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+            made.target = target
+            return made
         }
-        menu.addItem(withTitle: "Show Controls", action: #selector(showControls), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Welcome to Snow Globe", action: #selector(showWelcome), keyEquivalent: "").target = self
-        menu.addItem(.separator())
-        let heading = menu.addItem(withTitle: "Activity Source", action: nil, keyEquivalent: "")
-        heading.isEnabled = false
-        for source in ActivitySource.allCases {
-            let entry = menu.addItem(withTitle: source.title, action: #selector(chooseSource(_:)), keyEquivalent: "")
-            entry.target = self
+        switch line {
+        case .update, .checkForUpdates:
+            // Brings Sparkle's window to the front, with the waiting update or
+            // the answer to the check. The updater enables the line only while
+            // it can check.
+            return make(#selector(SPUStandardUpdaterController.checkForUpdates(_:)), target: updater)
+        case .showControls:
+            return make(#selector(showControls), target: self)
+        case .welcome:
+            return make(#selector(showWelcome), target: self)
+        case .sourcesHeading:
+            let heading = make(nil)
+            heading.isEnabled = false
+            return heading
+        case .source(let source, let isChosen):
+            let entry = make(#selector(chooseSource(_:)), target: self)
             entry.representedObject = source.rawValue
-            entry.state = model.source == source ? .on : .off
+            entry.state = isChosen ? .on : .off
             entry.indentationLevel = 1
-        }
-        if let monitor = model.monitor {
-            let summary = menu.addItem(withTitle: monitor.state.summary, action: nil, keyEquivalent: "")
+            return entry
+        case .summary:
+            let summary = make(nil)
             summary.isEnabled = false
             summary.indentationLevel = 1
+            return summary
+        case .updateScreenSaver:
+            return make(#selector(askToUpdateScreenSaver), target: self)
+        case .resetSettings:
+            return make(#selector(resetSettings), target: self)
+        case .quit:
+            return make(#selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        case .separator:
+            return .separator()
         }
-        menu.addItem(.separator())
-        screenSaver.refresh()
-        if screenSaver.status == .otherBuild {
-            menu.addItem(withTitle: "Update Screen Saver…", action: #selector(askToUpdateScreenSaver),
-                         keyEquivalent: "").target = self
-        }
-        if let checkForUpdates = checkForUpdatesItem() { menu.addItem(checkForUpdates) }
-        menu.addItem(withTitle: "Reset Settings…", action: #selector(resetSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Quit Snow Globe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
-    /// "Check for Updates…" for either menu, or nil when this copy has no
-    /// updater. The updater enables the line only while it can check.
+    /// "Check for Updates…" for the app's own menu, or nil when this copy
+    /// has no updater.
     private func checkForUpdatesItem() -> NSMenuItem? {
-        guard let updater else { return nil }
-        let item = NSMenuItem(title: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-                              keyEquivalent: "")
-        item.target = updater
-        return item
+        updater == nil ? nil : item(for: .checkForUpdates)
     }
 
-    /// The menu line, the dot and the notification follow the update that
-    /// waits.
+    /// The badge, the dot and the notification follow the update that
+    /// waits; the menus' line is built when a menu opens.
     private func showUpdateSign() {
-        statusItem?.button?.image = updateSession.sign.statusImage
+        showIcons(icons.place)
         removeUpdateNotification()
         if updateSession.sign.isWaiting { postUpdateNotification(for: updateSession.sign) }
     }
@@ -240,7 +327,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         DispatchQueue.main.async {
             guard self.updateSession.sign == sign else { return }
             let center = UNUserNotificationCenter.current()
-            center.requestAuthorization(options: [.alert]) { allowed, _ in
+            center.requestAuthorization(options: [.alert, .badge]) { allowed, _ in
                 guard allowed else { return }
                 DispatchQueue.main.async {
                     guard self.updateSession.sign == sign else { return }
@@ -269,7 +356,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         // Sparkle keeps its answer about automatic checks among the settings
         // that the reset removes.
         let updates = updater == nil ? "" : " whether to check for updates automatically is asked again,"
-        alert.informativeText = "The tuning, the floating globe's place and size, the activity source and Differentiate without color are forgotten,\(updates) and Snow Globe restarts as it does the first time: the globe floats and follows Claude, with the welcome beside it. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
+        alert.informativeText = "The tuning, the floating globe's place and size, where Snow Globe's icon is shown, the activity source and Differentiate without color are forgotten,\(updates) and Snow Globe restarts as it does the first time: the globe floats and follows Claude, with the welcome beside it and the icon in the Dock. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
         alert.addButton(withTitle: "Reset and Restart")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -308,7 +395,8 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     private func prepareWindow() {
         if window == nil {
             let content = NSHostingController(rootView: ContentView(
-                model: model, tuning: tuningAtLaunch, desktopGlass: desktopGlass, login: login, screenSaver: screenSaver,
+                model: model, tuning: tuningAtLaunch, desktopGlass: desktopGlass, login: login, icons: icons,
+                screenSaver: screenSaver, globeMenu: globeMenu,
                 globeFloated: { [weak self] in self?.globeIsOnScreen() },
                 firstGlobeCenter: { [weak self] in self?.firstGlobeCenter(side: $0) }))
             // Window sizes are managed explicitly when the globe detaches.
@@ -380,7 +468,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
     /// The pages, as the welcome's window shows them.
     private func welcomePages(done: @escaping () -> Void) -> WelcomePages {
-        WelcomePages(model: model, pager: welcomePager, login: login, done: done)
+        WelcomePages(model: model, pager: welcomePager, login: login, icons: icons, done: done)
     }
 
     /// The pages' height, for the welcome window's first size. The window
@@ -438,10 +526,11 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     private func titleBarHeight(of window: NSWindow) -> CGFloat { window.frame.height - window.contentLayoutRect.height }
 
     /// A click on the Dock icon, or on the notification, which macOS follows
-    /// with a reopen. While Sparkle has an update open, its window comes to the
-    /// front as the menu's line brings it, and the controls stay as they are:
-    /// the answer false keeps AppKit from bringing back the controls if they
-    /// are minimized.
+    /// with a reopen. Opening the app again from the Finder does the same,
+    /// with a Dock icon or without. While Sparkle has an update open, its
+    /// window comes to the front as the menu's line brings it, and the
+    /// controls stay as they are: the answer false keeps AppKit from bringing
+    /// back the controls if they are minimized.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         switch updateSession.reopenAnswer {
         case .bringUpdateForward:
@@ -454,12 +543,14 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     }
 
     // Closing the controls keeps the app (and a floating globe) running; the
-    // menu-bar item brings the controls back or quits.
+    // app's menu, on the globe, the Dock icon or the snowflake, brings the
+    // controls back or quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
 // Sparkle keeps a regular app's scheduled update back until the app is
-// active; these calls tell the app when such an update waits and when it no
+// active, and shows an accessory's behind other apps' windows until the app
+// is; these calls tell the app when such an update waits and when it no
 // longer does, and, for any update, while Sparkle has it open. Sparkle makes
 // them on the main thread.
 extension SnowGlobeWindowController: SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
@@ -482,7 +573,7 @@ extension SnowGlobeWindowController: SPUUpdaterDelegate, @preconcurrency SPUStan
     /// asks whether Snow Globe may send notifications only after the person
     /// chose Check Automatically. Asking again shows nothing.
     func updater(_ updater: SPUUpdater, willScheduleUpdateCheckAfterDelay delay: TimeInterval) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge]) { _, _ in }
     }
 }
 

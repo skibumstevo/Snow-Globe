@@ -87,7 +87,7 @@ struct MacDisplayOptions {
     }
 }
 
-/// State shared by the controls window and the menu-bar item: the chosen
+/// State shared by the controls window and the app's menu: the chosen
 /// source, Claude's monitor, and what the globe shows.
 ///
 /// Claude's monitor runs while Claude is chosen, and the globe then shows

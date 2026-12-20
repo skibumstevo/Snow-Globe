@@ -31,7 +31,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(Welcome.rightNow(model.monitor), "Claude not found")
 
         model.source = .manual
-        XCTAssertEqual(Welcome.rightNow(model.monitor), "not following Claude Code. Choose Claude under ❄ in the menu bar.")
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "not following Claude Code. Choose Claude in the globe's menu.")
         XCTAssertEqual(Welcome.rightNow(self.model(.manual, claude: FakeSource()).monitor), Welcome.notFollowing)
     }
 
@@ -318,7 +318,8 @@ final class WelcomeTests: XCTestCase {
         let fake = FakeLoginItem()
         let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
         let model = model(.claude, claude: FakeSource())
-        let color = WelcomeSwitch.differentiateWithoutColor.isOn(model: model, login: login)
+        let icons = IconPlaceChoice(defaults: nil)
+        let color = WelcomeSwitch.differentiateWithoutColor.isOn(model: model, login: login, icons: icons)
         model.differentiatesWithoutColor = false
         XCTAssertFalse(color.wrappedValue)
         color.wrappedValue = true
@@ -327,6 +328,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertFalse(model.differentiatesWithoutColor)
         XCTAssertEqual(fake.registered, 0)
         XCTAssertFalse(login.isOn)
+        XCTAssertEqual(icons.place, .both)
     }
 
     /// Open at login shows and sets the app's one Open at login, waiting
@@ -336,7 +338,8 @@ final class WelcomeTests: XCTestCase {
         let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
         let model = model(.claude, claude: FakeSource())
         model.differentiatesWithoutColor = false
-        let atLogin = WelcomeSwitch.openAtLogin.isOn(model: model, login: login)
+        let icons = IconPlaceChoice(defaults: nil)
+        let atLogin = WelcomeSwitch.openAtLogin.isOn(model: model, login: login, icons: icons)
         XCTAssertFalse(atLogin.wrappedValue)
         atLogin.wrappedValue = true
         XCTAssertEqual(fake.registered, 1)
@@ -349,13 +352,14 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(login.status, .requiresApproval)
         XCTAssertTrue(atLogin.wrappedValue, "Waiting for approval shows the switch on")
         XCTAssertFalse(model.differentiatesWithoutColor)
+        XCTAssertEqual(icons.place, .both)
     }
 
     // MARK: One height
 
     private func pages(_ pager: WelcomePager, login: OpenAtLogin, dark: Bool = true) -> some View {
         let model = DemoModel(source: .claude, claude: ClaudeActivityMonitor(source: FakeSource()), defaults: nil, mirror: nil)
-        return WelcomePages(model: model, pager: pager, login: login, done: {})
+        return WelcomePages(model: model, pager: pager, login: login, icons: IconPlaceChoice(defaults: nil), done: {})
             .environment(\.colorScheme, dark ? .dark : .light)
     }
 

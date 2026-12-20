@@ -13,7 +13,7 @@ import AppKit
 /// that window forward rather than the controls.
 struct UpdateSession: Equatable {
     /// The sign for an update in this session that Sparkle found by itself
-    /// and has not yet shown.
+    /// and the person has not yet seen.
     private(set) var sign = UpdateSign()
     private(set) var isUpdateOpen = false
 
@@ -44,14 +44,17 @@ struct UpdateSession: Equatable {
     var reopenAnswer: ReopenAnswer { isUpdateOpen ? .bringUpdateForward : .showControls }
 }
 
-/// An update that Sparkle found by itself and has not yet shown.
+/// An update that Sparkle found by itself and the person has not yet seen.
 ///
 /// Sparkle holds back an update that its scheduled check finds until the app
 /// is active, and with only the floating globe on screen Snow Globe almost
-/// never is. While such an update waits, the app therefore shows a sign of
-/// its own: a first line in the snowflake menu, a dot on the snowflake and
+/// never is; without a Dock icon, Sparkle puts its window up at once, but
+/// behind other apps' windows. Either way the update waits until the person
+/// turns to it, and meanwhile the app shows a sign of its own: a first line
+/// in each of its menus (the globe's, the snowflake's and the Dock icon's), a
+/// badge on the Dock icon and a dot on the snowflake where each is shown, and
 /// one notification. An update found by a check the person asked for is
-/// shown by Sparkle at once and needs no sign.
+/// shown by Sparkle at once, in front, and needs no sign.
 struct UpdateSign: Equatable {
     /// The display version of the update that waits, or nil.
     private(set) var waitingVersion: String?
@@ -75,13 +78,17 @@ struct UpdateSign: Equatable {
 
     var isWaiting: Bool { waitingVersion != nil }
 
-    /// The first line of the snowflake menu while an update waits.
+    /// The first line of the app's menus while an update waits.
     var menuTitle: String? { waitingVersion.map { "Update to Snow Globe \($0)…" } }
 
     /// The notification's text while an update waits.
     var notificationBody: String? { waitingVersion.map { "Snow Globe \($0) is available." } }
 
-    /// The menu-bar item's image: the snowflake, with a dot while an update
+    /// The badge on the Dock icon while an update waits: macOS's own, drawn
+    /// by the Dock as it draws every app's.
+    var dockBadgeLabel: String? { isWaiting ? "1" : nil }
+
+    /// The snowflake's image in the menu bar, with a dot while an update
     /// waits.
     var statusImage: NSImage? {
         isWaiting ? Self.snowflakeWithDot() : NSImage(systemSymbolName: "snowflake", accessibilityDescription: "Snow Globe")
