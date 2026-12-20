@@ -2,10 +2,12 @@
 # Make a release: build the app signed with a Developer ID Application
 # certificate, sign the helpers inside Sparkle's framework with it too, have
 # Apple's notary service check the app and then the disk image, staple
-# Apple's ticket to each, and check the image as another Mac would
-# (check-release.sh). The result is build/Snow Globe.dmg. Every program
-# inside the app then carries the Developer ID, a secure timestamp and the
-# hardened runtime.
+# Apple's ticket to each, check the image as another Mac would
+# (check-release.sh), and add the release to the list of updates
+# (update-feed.sh). Every program inside the app carries the Developer ID, a
+# secure timestamp and the hardened runtime. The image is
+# build/Snow Globe.dmg; update-feed.sh leaves a copy of it at
+# build/Snow-Globe-VERSION.dmg, the file to attach to the GitHub release.
 #
 #   ./scripts/release.sh PROFILE MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION=N
 #
@@ -18,6 +20,15 @@
 # It uploads the app and the image to Apple's notary service and nothing
 # else. The app is stapled as well as the image, so that a copy dragged out
 # of the image opens on a Mac that is offline.
+#
+# The last step, scripts/update-feed.sh, adds the release to appcast.xml with
+# Sparkle's generate_appcast; appcast.xml is changed in the working tree, not
+# committed. It needs release-notes/VERSION.md and the private update key in
+# the login keychain, and macOS may ask once whether generate_appcast may use
+# that key. If this step stops (no notes yet, for example), the image is
+# finished all the same, and
+#   ./scripts/update-feed.sh "build/Snow Globe.dmg"
+# does the step again by itself.
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir"
@@ -139,3 +150,9 @@ notarize "$image" "$image"
 
 "$project_dir/scripts/check-release.sh" "$image"
 echo "Released: $image, $(stat -f %z "$image") bytes, SHA-256 $(shasum -a 256 "$image" | cut -d ' ' -f 1)"
+
+if ! "$project_dir/scripts/update-feed.sh" "$image"; then
+  echo "release: the image is finished, but appcast.xml was not updated. Put right what is said above," >&2
+  echo "then run: ./scripts/update-feed.sh \"build/Snow Globe.dmg\"" >&2
+  exit 1
+fi
