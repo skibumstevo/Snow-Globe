@@ -1,9 +1,25 @@
-<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?>
+<!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+-->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Snow Globe</title>
         <sparkle:bundleIdentifier>com.skibumstevo.SnowGlobe</sparkle:bundleIdentifier>
+        <item>
+            <title>1.2.1</title>
+            <pubDate>Sat, 19 Dec 2026 21:47:43 -0800</pubDate>
+            <link>https://github.com/skibumstevo/Snow-Globe</link>
+            <sparkle:version>29</sparkle:version>
+            <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[Snow Globe now tells you when an update is waiting.
+
+- **A dot on the snowflake** in the menu bar, and a first line in its menu that names the new version and opens the update window. Until now, an update that Snow Globe found by itself could wait unseen while only the floating globe was on screen.
+- **One notification** when the update is found. macOS asks once whether Snow Globe may send notifications, and only if you let Snow Globe check for updates automatically. If you say no, the dot still shows.
+]]></description>
+            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.2.1/Snow-Globe-1.2.1.dmg" length="7853732" type="application/octet-stream" sparkle:edSignature="DuVdlXK1cH5EQImelbTDEAqkHpAndZr3Rq29RhIg0+3ShwX5Q25TfBK6WuWbBFI8X3iw7VSZsuL05r3uAYYrDg=="/>
+        </item>
         <item>
             <title>1.2.0</title>
             <pubDate>Sat, 19 Dec 2026 20:33:34 -0800</pubDate>
@@ -18,10 +34,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 - **Signs that need no color:** switch on Differentiate without color in the controls.
 - **Updates:** Check for Updates… in the snowflake menu. Snow Globe asks before it ever looks by itself, and installs nothing without you.
 ]]></description>
-            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.2.0/Snow-Globe-1.2.0.dmg" length="7669172" type="application/octet-stream" sparkle:edSignature="pUWpY1IINFggRxGOU6t1rLe5TnSryFF5tZagwWQYdRdbZh2ooj966PgNmMmJp0bHujBxjOF7T+V8dau38dxiAg=="></enclosure>
+            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.2.0/Snow-Globe-1.2.0.dmg" length="7669172" type="application/octet-stream" sparkle:edSignature="pUWpY1IINFggRxGOU6t1rLe5TnSryFF5tZagwWQYdRdbZh2ooj966PgNmMmJp0bHujBxjOF7T+V8dau38dxiAg=="/>
         </item>
     </channel>
-</rss><!-- sparkle-signatures:
-edSignature: ZkQGvTCNjq0Rl37xEK2wxpOMRwSBuGnY9YeoxZn+dtf94Gyk2hixYdSwzsY9GDubIihBrg4PnYKR4l+OtaY5DA==
-length: 1787
+</rss>
+<!-- sparkle-signatures:
+edSignature: ZeI/guxmrQEi5kJyc4QuaxZb/+cNXhaGwf20SLZCEIl4o1C4ucrY52WLZ+IaBn0Eb2ZvaSYZaygAWB8yl5gICQ==
+length: 3040
 -->
