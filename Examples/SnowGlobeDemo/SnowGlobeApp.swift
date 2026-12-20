@@ -1,4 +1,5 @@
 import Sparkle
+import SnowGlobe
 import SwiftUI
 import UserNotifications
 
@@ -6,6 +7,8 @@ import UserNotifications
 enum SnowGlobeApp {
     @MainActor static func main() {
         if LaunchOptions.current.has("--reset-settings") { resetSettingsAtLaunch() }
+        // Before anything reads the settings.
+        DemoSettings.beginFirstLaunch()
         let application = NSApplication.shared
         application.setActivationPolicy(.regular)
         let delegate = SnowGlobeWindowController()
@@ -35,7 +38,20 @@ enum SnowGlobeApp {
 @MainActor
 final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var window: NSWindow?
+    /// The welcome's window, once it has been opened.
+    private var welcome: WelcomeWindow?
+    /// The welcome's page, remembered while the welcome is open.
+    private let welcomePager = WelcomePager()
+    /// True until the globe is first on screen. The welcome opens then if a
+    /// page is remembered: at a first launch, and after a quit while it was
+    /// open.
+    private var welcomeWaitsForTheGlobe = true
     private let model = DemoModel()
+    /// The app's one desktop capture and one Open at login, shared by the
+    /// controls and the welcome.
+    private let desktopGlass = DesktopGlassCapture()
+    private let login = OpenAtLogin()
+    private lazy var screenRecording = ScreenRecordingAccess(ask: { [unowned self] in desktopGlass.enable() })
     private var statusItem: NSStatusItem?
     /// The remembered tuning with the launch options over it, worked out once.
     private lazy var tuningAtLaunch = DemoTuning.atLaunch(saved: DemoTuning.load(), options: LaunchOptions.current,
@@ -85,13 +101,15 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         NSApp.mainMenu = menu
         NSApp.windowsMenu = windowMenu
         makeStatusItem()
-        // A floating globe starts on its own (at login too), without the
-        // controls taking the front or the focus. The controls appear on the
-        // first launch, when the globe is not floating, or when asked.
-        if tuningAtLaunch.floating && DemoTuning.exists() {
+        // A floating globe starts on its own (at a first launch and at login
+        // too), without the controls taking the front or the focus; it
+        // reports when it is on screen. The controls appear when the globe
+        // is not floating, or when asked.
+        if tuningAtLaunch.floating {
             prepareWindow()   // builds the globe; the window stays off screen
         } else {
             showWindow()
+            globeIsOnScreen()
         }
         // Once the start is done, so that it is never held up by the alert.
         DispatchQueue.main.async { self.askToUpdateScreenSaverAtStart() }
@@ -151,6 +169,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
             menu.addItem(.separator())
         }
         menu.addItem(withTitle: "Show Controls", action: #selector(showControls), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Welcome to Snow Globe", action: #selector(showWelcome), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let heading = menu.addItem(withTitle: "Activity Source", action: nil, keyEquivalent: "")
         heading.isEnabled = false
@@ -243,7 +262,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
         // Sparkle keeps its answer about automatic checks among the settings
         // that the reset removes.
         let updates = updater == nil ? "" : " whether to check for updates automatically is asked again,"
-        alert.informativeText = "The tuning, the floating globe's place and size, the activity source and Differentiate without color return to their defaults,\(updates) and Snow Globe restarts. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
+        alert.informativeText = "The tuning, the floating globe's place and size, the activity source and Differentiate without color are forgotten,\(updates) and Snow Globe restarts as it does the first time: the globe floats and follows Claude, with the welcome beside it. Open at login is not changed. An installed screen saver stays installed and returns to its default look."
         alert.addButton(withTitle: "Reset and Restart")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -281,7 +300,9 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     /// Create the controls window (and with it the globe) without showing it.
     private func prepareWindow() {
         if window == nil {
-            let content = NSHostingController(rootView: ContentView(model: model, tuning: tuningAtLaunch, screenSaver: screenSaver))
+            let content = NSHostingController(rootView: ContentView(
+                model: model, tuning: tuningAtLaunch, desktopGlass: desktopGlass, login: login, screenSaver: screenSaver,
+                globeFloated: { [weak self] in self?.globeIsOnScreen() }))
             // Window sizes are managed explicitly when the globe detaches.
             // Avoid an asynchronous SwiftUI size proposal overriding restoration.
             content.sizingOptions = [.minSize]
@@ -303,6 +324,104 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
             self.window = window
         }
     }
+
+    /// The globe is on screen, floating or in the controls. The first time,
+    /// the welcome opens at the page remembered, if one is.
+    private func globeIsOnScreen() {
+        guard welcomeWaitsForTheGlobe else { return }
+        welcomeWaitsForTheGlobe = false
+        if let page = WelcomePager.rememberedPage() { openWelcome(at: page) }
+    }
+
+    /// Welcome to Snow Globe in the menu: the welcome at its first page, or
+    /// the open welcome brought to the front as it is.
+    @objc private func showWelcome() {
+        if let welcome, welcome.isVisible {
+            welcome.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            openWelcome(at: 1)
+        }
+    }
+
+    /// Open the welcome at `page` beside the floating globe, in front, with
+    /// the app active.
+    private func openWelcome(at page: Int) {
+        let window = welcome ?? makeWelcome()
+        welcomePager.open(at: page)
+        screenRecording.forgetAsking()
+        window.appearance = NSApp.controlsWindow?.appearance
+        let globe = NSApp.floatingGlobeWindow.flatMap { panel in
+            panel.isVisible ? panel.screen.map { (frame: panel.frame, visibleFrame: $0.visibleFrame) } : nil
+        }
+        let size = NSSize(width: Welcome.width, height: welcomeHeight() + titleBarHeight(of: window))
+        window.setFrame(Welcome.frame(size: size, beside: globe, mainVisibleFrame: NSScreen.main?.visibleFrame ?? .zero),
+                        display: false)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The pages, as the welcome's window shows them.
+    private func welcomePages(done: @escaping () -> Void) -> WelcomePages {
+        WelcomePages(model: model, pager: welcomePager, login: login, capture: desktopGlass,
+                     screenRecording: screenRecording, done: done,
+                     levelChanged: { [weak self] level in self?.welcome?.level = level })
+    }
+
+    /// The pages' height, for the welcome window's first size. The window
+    /// must have its size before it is placed and shown, and the pages in it
+    /// are laid out only once the window is on screen; so pages of the same
+    /// content are measured here, in no window. After that the window
+    /// follows the pages themselves (welcomeHeightChanged).
+    private func welcomeHeight() -> CGFloat {
+        NSHostingView(rootView: welcomePages(done: {})).fittingSize.height
+    }
+
+    /// The welcome's window: as wide as the pages, as tall as they are, its
+    /// title bar like the controls' with the close button alone.
+    private func makeWelcome() -> WelcomeWindow {
+        let window = WelcomeWindow(contentRect: NSRect(x: 0, y: 0, width: Welcome.width, height: 400),
+                                   styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        let pages = welcomePages(done: { [weak window] in window?.performClose(nil) })
+        let content = NSHostingController(rootView: WelcomeWindowContent(pages: pages) { [weak self] height in
+            self?.welcomeHeightChanged(height)
+        })
+        // The window follows the pages' height by hand (welcomeHeightChanged).
+        content.sizingOptions = []
+        window.contentViewController = content
+        window.title = "Welcome to Snow Globe"
+        window.identifier = .welcomeWindow
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+        // Under the transparent title bar, the pages' own background.
+        window.backgroundColor = NSColor(name: nil) { appearance in
+            NSColor(Palette(dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua).background)
+        }
+        window.isReleasedWhenClosed = false
+        window.closedByPerson = { [weak self] in self?.welcomeClosedByPerson() }
+        welcome = window
+        return window
+    }
+
+    /// Done, the close button, Escape or Close: the welcome is not opened
+    /// again at the next start, and its window is an ordinary one again.
+    private func welcomeClosedByPerson() {
+        welcomePager.closedByPerson()
+        screenRecording.forgetAsking()
+        welcome?.level = .normal
+    }
+
+    /// The pages' height changed (the guide, a longer line): the window
+    /// follows, its top edge kept, no taller than its screen shows.
+    private func welcomeHeightChanged(_ height: CGFloat) {
+        guard let window = welcome, let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let frame = Welcome.frame(window.frame, resizedTo: height + titleBarHeight(of: window), in: visible)
+        if frame != window.frame { window.setFrame(frame, display: true) }
+    }
+
+    private func titleBarHeight(of window: NSWindow) -> CGFloat { window.frame.height - window.contentLayoutRect.height }
 
     /// A click on the Dock icon, or on the notification, which macOS follows
     /// with a reopen. While Sparkle has an update open, its window comes to the

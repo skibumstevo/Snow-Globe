@@ -1,5 +1,4 @@
 import SwiftUI
-import ServiceManagement
 
 /// Activity source, what Claude's source sees with the key to its signs,
 /// and the login switch.
@@ -7,9 +6,8 @@ struct SourceControls: View {
     @ObservedObject var model: DemoModel
     let foreground: Color
     let secondary: Color
-    /// Made once: the system is asked when the controls are made, not at
-    /// every change of the view around it.
-    @StateObject private var login = OpenAtLogin()
+    /// The app's one Open at login, shared with the welcome.
+    @ObservedObject var login: OpenAtLogin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -38,48 +36,14 @@ struct SourceControls: View {
             }
             if login.status == .requiresApproval {
                 HStack(spacing: 8) {
-                    Text("Open at login is waiting for your approval in System Settings › General › Login Items.")
+                    Text(OpenAtLogin.waitingLine)
                         .font(.system(size: 11)).foregroundStyle(foreground.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    Button("Open Login Items") { login.openLoginItems() }
                         .controlSize(.small)
                 }
             }
         }
-        // A change made in System Settings while the app runs shows on return.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            login.refresh()
-        }
-    }
-}
-
-/// Open at login, as the system has it.
-@MainActor
-final class OpenAtLogin: ObservableObject {
-    @Published private(set) var status = SMAppService.mainApp.status
-    /// What went wrong the last time the switch was used.
-    @Published private(set) var error: String?
-
-    /// The switch is on while the login item is registered, approved or not;
-    /// a pending approval shows a line pointing to where to approve it.
-    var isOn: Bool { status == .enabled || status == .requiresApproval }
-
-    /// Register or unregister, then show what the system answered. Runs only
-    /// from the switch.
-    func set(_ enabled: Bool) {
-        do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            self.error = nil
-        } catch {
-            self.error = "Could not change Open at login: \(error.localizedDescription)"
-        }
-        refresh()
-    }
-
-    /// Ask the system again; a changed answer updates the view.
-    func refresh() {
-        let current = SMAppService.mainApp.status
-        if current != status { status = current }
     }
 }
 

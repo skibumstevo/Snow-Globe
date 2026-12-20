@@ -1,0 +1,372 @@
+import SwiftUI
+import XCTest
+@testable import SnowGlobe
+
+/// The welcome: its pages, the page remembered while it is open, its two
+/// options, its line about what the globe follows, and where its window
+/// opens. Nothing here puts a window on screen, asks macOS for Screen
+/// Recording or registers a login item.
+@MainActor
+final class WelcomeTests: XCTestCase {
+    private func model(_ chosen: ActivitySource, claude: FakeSource) -> DemoModel {
+        DemoModel(source: chosen, claude: ClaudeActivityMonitor(source: claude), defaults: nil, mirror: nil)
+    }
+
+    // MARK: Right now
+
+    /// While Claude is followed the line is the monitor's own summary, as
+    /// it changes; while it is not, it says so and where to choose Claude.
+    func testRightNowIsWhatClaudesMonitorSays() {
+        let claude = FakeSource()
+        let model = model(.claude, claude: claude)
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "Looking for Claude…")
+        claude.send(snapshot([session("a", .busy), session("b", .busy), session("c", .busy)]))
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "3 sessions, 3 working")
+        claude.send(snapshot([session("a", .busy), session("b", .waiting), session("c", .idle)]))
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "3 sessions, 1 working, 1 needs you, 1 finished")
+        XCTAssertEqual(Welcome.rightNow(model.monitor), model.claude.state.summary)
+        claude.send(snapshot([]))
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "No Claude sessions")
+        claude.send(ClaudeSnapshot(available: false, sessions: [], transcriptsWriting: 0))
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "Claude not found")
+
+        model.source = .manual
+        XCTAssertEqual(Welcome.rightNow(model.monitor), "not following Claude Code. Choose Claude under ❄ in the menu bar.")
+        XCTAssertEqual(Welcome.rightNow(self.model(.manual, claude: FakeSource()).monitor), Welcome.notFollowing)
+    }
+
+    // MARK: Where it opens
+
+    /// A screen of 1512 by 982 points, the menu bar's 33 off the top of its
+    /// visible frame.
+    private let visible = NSRect(x: 0, y: 0, width: 1512, height: 949)
+    /// A window of 380 by 663 points.
+    private let card = NSSize(width: 380, height: 663)
+
+    private func frame(_ globe: NSRect?, in visible: NSRect? = nil, card: NSSize? = nil,
+                       file: StaticString = #filePath, line: UInt = #line) -> NSRect {
+        let visible = visible ?? self.visible
+        let frame = Welcome.frame(size: card ?? self.card, beside: globe.map { (frame: $0, visibleFrame: visible) }, mainVisibleFrame: self.visible)
+        XCTAssertTrue(visible.contains(frame) || self.visible.contains(frame), "Not inside a visible frame: \(frame)",
+                      file: file, line: line)
+        return frame
+    }
+
+    /// Room on the left: to the globe's left, 24 points between them, the
+    /// middles level.
+    func testWithRoomOnTheLeftTheWelcomeStandsToTheGlobesLeft() {
+        let globe = NSRect(x: 896, y: 325, width: 300, height: 300)
+        let card = frame(globe)
+        XCTAssertEqual(card, NSRect(x: 896 - 24 - 380, y: 475 - 331.5, width: 380, height: 663))
+        XCTAssertEqual(card.midY, globe.midY)
+        XCTAssertEqual(globe.minX - card.maxX, 24)
+        XCTAssertEqual(frame(NSRect(x: 404, y: 325, width: 300, height: 300)).minX, 0, "Just room on the left")
+    }
+
+    func testWithRoomOnlyOnTheRightTheWelcomeStandsToTheGlobesRight() {
+        let globe = NSRect(x: 100, y: 325, width: 300, height: 300)
+        let card = frame(globe)
+        XCTAssertEqual(card, NSRect(x: 424, y: 143.5, width: 380, height: 663))
+        XCTAssertEqual(frame(NSRect(x: 403, y: 325, width: 300, height: 300)).minX, 727, "Almost room on the left")
+    }
+
+    /// No room on either side, no globe floating, or a globe on no screen:
+    /// centered on the main screen's visible frame.
+    func testWithRoomOnNeitherSideOrNoGlobeTheWelcomeIsCentered() {
+        let centered = NSRect(x: 566, y: 143, width: 380, height: 663)
+        XCTAssertEqual(frame(nil), centered)
+        let narrow = NSRect(x: 0, y: 0, width: 900, height: 949)
+        XCTAssertEqual(frame(NSRect(x: 300, y: 325, width: 300, height: 300), in: narrow), centered)
+        let fullSize = NSRect(x: 281, y: 0, width: 949, height: 949)
+        XCTAssertEqual(frame(fullSize), centered, "The globe at full size")
+    }
+
+    /// Near the top or the bottom of the screen the welcome stays inside the
+    /// visible frame; near the left edge it goes right, near the right edge
+    /// it stays left.
+    func testNearAnEdgeTheWelcomeStaysOnScreen() {
+        XCTAssertEqual(frame(NSRect(x: 896, y: 649, width: 300, height: 300)).maxY, 949, "Near the top")
+        XCTAssertEqual(frame(NSRect(x: 896, y: 0, width: 300, height: 300)).minY, 0, "Near the bottom")
+        XCTAssertEqual(frame(NSRect(x: 0, y: 325, width: 300, height: 300)).minX, 324, "Near the left edge")
+        XCTAssertEqual(frame(NSRect(x: 1212, y: 325, width: 300, height: 300)).maxX, 1188, "Near the right edge")
+        XCTAssertEqual(frame(NSRect(x: 1212, y: 0, width: 300, height: 300)), NSRect(x: 808, y: 0, width: 380, height: 663),
+                       "In the corner")
+    }
+
+    /// The globe on another screen: the welcome stands beside it, inside that
+    /// screen's visible frame.
+    func testOnAnotherScreenTheWelcomeStandsBesideTheGlobeThere() {
+        let other = NSRect(x: 1512, y: -200, width: 2560, height: 1410)
+        let card = frame(NSRect(x: 3000, y: 400, width: 300, height: 300), in: other)
+        XCTAssertEqual(card, NSRect(x: 2596, y: 218.5, width: 380, height: 663))
+        XCTAssertTrue(other.contains(card))
+    }
+
+    /// On a screen shorter than the welcome, its window is as tall as the
+    /// visible frame, its top at the top; it is cut to fit.
+    func testOnAShortScreenTheWindowIsAsTallAsItCanBe() {
+        let short = NSRect(x: 0, y: 0, width: 1024, height: 560)
+        let beside = Welcome.frame(size: card, beside: (NSRect(x: 600, y: 100, width: 300, height: 300), short),
+                                   mainVisibleFrame: short)
+        XCTAssertEqual(beside, NSRect(x: 196, y: 0, width: 380, height: 560))
+        let centered = Welcome.frame(size: card, beside: nil, mainVisibleFrame: short)
+        XCTAssertEqual(centered, NSRect(x: 322, y: 0, width: 380, height: 560))
+    }
+
+    /// As the pages change height its window follows, its top edge kept,
+    /// no taller than the visible frame and moved up to stay inside it.
+    func testTheWindowFollowsTheWelcomesHeight() {
+        let open = NSRect(x: 492, y: 143.5, width: 380, height: 663)
+        XCTAssertEqual(Welcome.frame(open, resizedTo: 678, in: visible), NSRect(x: 492, y: 128.5, width: 380, height: 678))
+        XCTAssertEqual(Welcome.frame(open, resizedTo: 663, in: visible), open)
+        let low = NSRect(x: 492, y: 0, width: 380, height: 663)
+        XCTAssertEqual(Welcome.frame(low, resizedTo: 700, in: visible), NSRect(x: 492, y: 0, width: 380, height: 700),
+                       "Moved up to stay inside")
+        XCTAssertEqual(Welcome.frame(open, resizedTo: 1200, in: visible), NSRect(x: 492, y: 0, width: 380, height: 949))
+    }
+
+    // MARK: The pages
+
+    private func scratchDefaults() throws -> UserDefaults {
+        let name = "WelcomeTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return defaults
+    }
+
+    func testThePagesTurnAndStopAtTheEnds() throws {
+        let pager = WelcomePager(defaults: try scratchDefaults())
+        XCTAssertEqual(pager.page, 1)
+        pager.back()
+        XCTAssertEqual(pager.page, 1, "Back from the first page")
+        pager.next(); XCTAssertEqual(pager.page, 2)
+        pager.next(); XCTAssertEqual(pager.page, 3)
+        pager.next()
+        XCTAssertEqual(pager.page, 3, "Continue from the last page")
+        pager.back(); XCTAssertEqual(pager.page, 2)
+    }
+
+    /// A dot goes straight to its page; there is no page beyond the dots.
+    func testTheDotsGoStraightToAnyPage() throws {
+        let pager = WelcomePager(defaults: try scratchDefaults())
+        pager.turn(to: 3); XCTAssertEqual(pager.page, 3)
+        pager.turn(to: 1); XCTAssertEqual(pager.page, 1)
+        pager.turn(to: 0); XCTAssertEqual(pager.page, 1)
+        pager.turn(to: 4); XCTAssertEqual(pager.page, 1)
+        XCTAssertEqual(WelcomePager.pageCount, 3)
+        XCTAssertEqual(WelcomePager.optionsPage, 3)
+    }
+
+    // MARK: The page remembered
+
+    /// Opening and turning write the page down; a start that finds it (after
+    /// any quit: a new pager on the same defaults) opens the welcome there.
+    func testTheOpenWelcomesPageIsRememberedAcrossAQuit() throws {
+        let defaults = try scratchDefaults()
+        XCTAssertNil(WelcomePager.rememberedPage(in: defaults), "Nothing remembered at first")
+        let pager = WelcomePager(defaults: defaults)
+        pager.open(at: 1)
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1)
+        pager.next(); pager.next()
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 3)
+        pager.turn(to: 2)
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 2)
+
+        // The app quits, whoever quits it: nothing is forgotten.
+        let next = WelcomePager(defaults: defaults)
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 2)
+        next.open(at: WelcomePager.rememberedPage(in: defaults)!)
+        XCTAssertEqual(next.page, 2)
+    }
+
+    /// Only the person's closing forgets the page.
+    func testThePersonsClosingForgetsThePage() throws {
+        let defaults = try scratchDefaults()
+        let pager = WelcomePager(defaults: defaults)
+        pager.open(at: 3)
+        pager.closedByPerson()
+        XCTAssertNil(WelcomePager.rememberedPage(in: defaults))
+        XCTAssertEqual(WelcomePager(defaults: defaults).page, 1, "A new pager starts at the first page")
+        pager.open(at: 1)
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1, "Opened from the menu")
+    }
+
+    /// A page that is no page is not remembered.
+    func testOnlyARealPageIsRemembered() throws {
+        let defaults = try scratchDefaults()
+        for value: Any in [0, 4, -1, "3", 2.5] {
+            defaults.set(value, forKey: WelcomePager.key)
+            XCTAssertNil(WelcomePager.rememberedPage(in: defaults), "\(value)")
+        }
+    }
+
+    /// A first launch writes the first page down, so the start opens the
+    /// welcome; a start with saved settings and no page opens nothing; the
+    /// reset forgets the page, and the first launch after it writes it again.
+    func testAFirstLaunchIsAWelcomeRememberedAtItsFirstPage() throws {
+        let name = "WelcomeTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        XCTAssertTrue(DemoSettings.beginFirstLaunch(defaults))
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1)
+
+        WelcomePager(defaults: defaults).closedByPerson()
+        XCTAssertFalse(DemoSettings.beginFirstLaunch(defaults))
+        XCTAssertNil(WelcomePager.rememberedPage(in: defaults), "Saved settings and no page: nothing opens")
+
+        WelcomePager.remember(3, in: defaults)
+        DemoSettings.reset(defaults, domain: name)
+        XCTAssertNil(WelcomePager.rememberedPage(in: defaults), "The reset kept the page")
+        XCTAssertTrue(DemoSettings.beginFirstLaunch(defaults))
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1)
+    }
+
+    /// The person's closing asks windowShouldClose first: performClose does
+    /// (Done, the close button, Close in the Window menu), and Escape goes
+    /// through it; the window going away (as when the app quits) does not.
+    func testOnlyThePersonsClosingIsTold() {
+        let window = WelcomeWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 400),
+                                   styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        XCTAssertTrue(window.delegate === window)
+        var told = 0
+        window.closedByPerson = { told += 1 }
+        window.close()
+        XCTAssertEqual(told, 0, "The window going away was taken for the person's closing")
+        window.performClose(nil)
+        XCTAssertEqual(told, 1)
+        window.cancelOperation(nil)
+        XCTAssertEqual(told, 2, "Escape")
+        XCTAssertTrue(window.windowShouldClose(window))
+        XCTAssertEqual(told, 3)
+        XCTAssertFalse(window.isVisible)
+    }
+
+    // MARK: Desktop refraction
+
+    func testTheRefractionRowShowsWhatMacOSAndThePersonDid() {
+        typealias Row = RefractionRowState
+        let captures: [DesktopGlassCapture.State] = [.off, .permissionNeeded, .starting, .live, .paused]
+        for capture in captures {
+            XCTAssertEqual(Row.of(allowed: false, asked: false, capture: capture), .offer, "\(capture)")
+            XCTAssertEqual(Row.of(allowed: false, asked: true, capture: capture), .guide, "\(capture)")
+            XCTAssertEqual(Row.of(allowed: true, asked: false, capture: capture), .on, "\(capture)")
+            XCTAssertEqual(Row.of(allowed: true, asked: true, capture: capture), .on, "\(capture)")
+        }
+        for allowed in [false, true] {
+            for asked in [false, true] {
+                XCTAssertEqual(Row.of(allowed: allowed, asked: asked, capture: .failed("It stopped")), .failed("It stopped"))
+            }
+        }
+    }
+
+    /// Never On without access, whatever the capture says.
+    func testTheRowIsNeverOnWithoutAccess() {
+        for capture: DesktopGlassCapture.State in [.off, .permissionNeeded, .starting, .live, .paused, .failed("x")] {
+            for asked in [false, true] {
+                XCTAssertNotEqual(RefractionRowState.of(allowed: false, asked: asked, capture: capture), .on)
+            }
+        }
+    }
+
+    /// Checking never asks; Enable… asks each time it is pressed and
+    /// remembers that it was; a newly given access is found at the next
+    /// check; the welcome's opening or closing forgets the asking.
+    func testScreenRecordingIsAskedOnlyByEnable() {
+        var allowed = false
+        var asked = 0
+        let access = ScreenRecordingAccess(check: { allowed }, ask: { asked += 1 })
+        access.refresh()
+        XCTAssertEqual(asked, 0, "A check asked macOS")
+        XCTAssertFalse(access.isAllowed)
+        XCTAssertFalse(access.asked)
+        access.enable()
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(access.asked)
+        access.enable()
+        XCTAssertEqual(asked, 2, "Open System Settings asks again")
+        allowed = true
+        XCTAssertFalse(access.isAllowed, "Found before a check")
+        access.refresh()
+        XCTAssertTrue(access.isAllowed)
+        access.forgetAsking()
+        XCTAssertFalse(access.asked)
+        XCTAssertEqual(asked, 2)
+    }
+
+    /// The window floats above other apps' windows only while the guide
+    /// shows on the third page.
+    func testTheWindowFloatsOnlyWhileTheGuideShows() {
+        for page in 1...3 {
+            for row: RefractionRowState in [.offer, .guide, .on, .failed("x")] {
+                let floats = page == 3 && row == .guide
+                XCTAssertEqual(Welcome.level(page: page, refraction: row), floats ? .floating : .normal, "Page \(page), \(row)")
+            }
+        }
+    }
+
+    // MARK: Open at login
+
+    func testOpenAtLoginShowsWhatTheSystemAnswers() {
+        let fake = FakeLoginItem()
+        let center = NotificationCenter()
+        let login = OpenAtLogin(item: fake.item, notificationCenter: center)
+        XCTAssertFalse(login.isOn)
+        login.set(true)
+        XCTAssertEqual(fake.registered, 1)
+        XCTAssertTrue(login.isOn)
+        XCTAssertNil(login.error)
+        login.set(false)
+        XCTAssertFalse(login.isOn)
+
+        fake.needsApproval = true
+        login.set(true)
+        XCTAssertEqual(login.status, .requiresApproval)
+        XCTAssertTrue(login.isOn, "Waiting for approval shows the switch on")
+        login.openLoginItems()
+        XCTAssertEqual(fake.settingsOpened, 1)
+
+        // Approved in System Settings: seen when the app becomes active.
+        fake.status = .enabled
+        XCTAssertEqual(login.status, .requiresApproval)
+        center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(login.status, .enabled)
+
+        fake.failure = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Not allowed."])
+        login.set(false)
+        XCTAssertEqual(login.error, "Could not change Open at login: Not allowed.")
+        XCTAssertTrue(login.isOn)
+    }
+
+    // MARK: One height
+
+    private func pages(_ pager: WelcomePager, access: ScreenRecordingAccess, dark: Bool = true) -> some View {
+        let model = DemoModel(source: .claude, claude: ClaudeActivityMonitor(source: FakeSource()), defaults: nil, mirror: nil)
+        return WelcomePages(model: model, pager: pager, login: OpenAtLogin(item: .standIn), capture: DesktopGlassCapture(),
+                            screenRecording: access, done: {})
+            .environment(\.colorScheme, dark ? .dark : .light)
+    }
+
+    /// Measured off screen, the three pages are one height, the guide
+    /// shown or not, in either appearance, so the window does not jump.
+    func testThePagesAreOneHeight() throws {
+        for dark in [true, false] {
+            for guide in [false, true] {
+                let pager = WelcomePager(defaults: try scratchDefaults())
+                let access = ScreenRecordingAccess(check: { false }, ask: {})
+                if guide { access.enable() }
+                let host = NSHostingView(rootView: pages(pager, access: access, dark: dark))
+                var heights: [CGFloat] = []
+                for page in 1...3 {
+                    pager.turn(to: page)
+                    host.layoutSubtreeIfNeeded()
+                    heights.append(host.fittingSize.height)
+                }
+                XCTAssertNil(host.window)
+                XCTAssertEqual(Set(heights).count, 1, "Heights \(heights), dark \(dark), guide \(guide)")
+                XCTAssertGreaterThan(heights[0], 400)
+                XCTAssertEqual(host.fittingSize.width, Welcome.width)
+            }
+        }
+    }
+}

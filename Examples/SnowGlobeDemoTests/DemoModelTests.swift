@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import SnowGlobe
 
@@ -198,6 +199,32 @@ final class DemoModelTests: XCTestCase {
         XCTAssertTrue(afterReset.differentiatesWithoutColor, "After Reset Settings the Mac is not followed")
         mac.set(false)
         XCTAssertFalse(afterReset.differentiatesWithoutColor)
+    }
+
+    /// The welcome's pages, drawn and taken away again (in no window), write
+    /// nothing, and the Mac is still followed; the switch sets the model's
+    /// setting, and only that writes the choice and ends the following.
+    func testTheWelcomeWritesNothingUntilItsSwitchIsFlipped() throws {
+        let (defaults, domain) = try scratchSettings()
+        let mac = FakeMac(false)
+        let model = model(.claude, claude: FakeSource(), defaults: defaults, mac: mac)
+        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults),
+                                 login: OpenAtLogin(item: .standIn), capture: DesktopGlassCapture(),
+                                 screenRecording: ScreenRecordingAccess(check: { false }, ask: {}), done: {})
+        var host: NSHostingView<WelcomePages>? = NSHostingView(rootView: pages)
+        host?.frame = NSRect(origin: .zero, size: host?.fittingSize ?? .zero)
+        host?.layoutSubtreeIfNeeded()
+        XCTAssertNil(host?.window)
+        XCTAssertGreaterThan(host?.fittingSize.height ?? 0, 400, "The pages were not drawn")
+        host = nil
+        XCTAssertTrue((defaults.persistentDomain(forName: domain) ?? [:]).isEmpty, "Showing the pages wrote a setting")
+        mac.set(true)
+        XCTAssertTrue(model.differentiatesWithoutColor, "Showing the pages ended the following of the Mac")
+
+        model.differentiatesWithoutColor = false   // what the welcome's switch does
+        XCTAssertEqual(defaults.object(forKey: DemoModel.differentiatesWithoutColorKey) as? Bool, false)
+        mac.set(true)
+        XCTAssertFalse(model.differentiatesWithoutColor, "The Mac was followed after the switch was flipped")
     }
 
     /// Remembered off, the setting is off whatever the Mac's says.

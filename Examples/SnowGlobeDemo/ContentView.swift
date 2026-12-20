@@ -5,23 +5,34 @@ struct ContentView: View {
     @ObservedObject var model: DemoModel
     @State private var tuning: DemoTuning
     @State private var motion = GlobeMotion()
-    @StateObject private var desktopGlass = DesktopGlassCapture()
+    /// The app's one desktop capture, shared with the welcome: two would
+    /// run two captures.
+    @ObservedObject var desktopGlass: DesktopGlassCapture
+    /// The app's one Open at login, shared with the welcome.
+    let login: OpenAtLogin
     /// The app's one model of the screen saver, shared with the menu and
     /// the question at start, so that they and the controls never disagree.
     @ObservedObject var screenSaver: ScreenSaverControlModel
+    /// Called each time the globe has floated onto the screen.
+    let globeFloated: () -> Void
 
-    init(model: DemoModel, tuning: DemoTuning, screenSaver: ScreenSaverControlModel) {
+    init(model: DemoModel, tuning: DemoTuning, desktopGlass: DesktopGlassCapture, login: OpenAtLogin,
+         screenSaver: ScreenSaverControlModel, globeFloated: @escaping () -> Void) {
         self.model = model
         _tuning = State(initialValue: tuning)
+        self.desktopGlass = desktopGlass
+        self.login = login
         self.screenSaver = screenSaver
+        self.globeFloated = globeFloated
     }
 
     // What the globe shows, as the model has it.
     private var activity: Double { model.globe.effort }
     private var connected: Bool { model.globe.connected }
 
-    private var foreground: Color { tuning.dark ? Color(white: 0.92) : Color(white: 0.16) }
-    private var secondary: Color { foreground.opacity(tuning.dark ? 0.43 : 0.48) }
+    private var palette: Palette { Palette(dark: tuning.dark) }
+    private var foreground: Color { palette.foreground }
+    private var secondary: Color { palette.secondary }
     private var stage: String {
         if !connected { return "AI not connected" }
         switch activity {
@@ -42,8 +53,7 @@ struct ContentView: View {
             }
             .font(.system(size: 11, weight: .medium))
             Slider(value: value, in: range)
-                .tint(tuning.dark ? Color(red: 0.60, green: 0.77, blue: 0.85)
-                           : Color(red: 0.28, green: 0.47, blue: 0.67))
+                .tint(palette.tint)
                 .accessibilityLabel("Particle \(title.lowercased())")
                 .accessibilityValue(readout)
         }
@@ -51,8 +61,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            (tuning.dark ? Color(red: 0.021, green: 0.029, blue: 0.049)
-                  : Color(red: 0.94, green: 0.945, blue: 0.955)).ignoresSafeArea()
+            palette.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 HStack(alignment: .center) {
@@ -96,14 +105,14 @@ struct ContentView: View {
                                                    isPaused: model.isWatched),
                              isFloating: tuning.floating,
                              glassEffect: tuning.glassEffect,capture: desktopGlass, panelSize: tuning.globeSize,
-                             panelResized: { tuning.globeSize = $0 })
+                             panelResized: { tuning.globeSize = $0 }, floated: globeFloated)
                     .frame(maxWidth: .infinity, maxHeight: tuning.floating ? 0 : .infinity)
                     .frame(height: tuning.floating ? 0 : nil)
                     .accessibilityLabel("Animated particle snow globe")
                     .accessibilityValue(stage)
 
                 VStack(spacing: 15) {
-                    SourceControls(model: model, foreground: foreground, secondary: secondary)
+                    SourceControls(model: model, foreground: foreground, secondary: secondary, login: login)
                     HStack {
                         Toggle("Free-floating globe", isOn: $tuning.floating)
                             .toggleStyle(.switch).controlSize(.small)
@@ -273,7 +282,10 @@ struct ContentView: View {
         .frame(minWidth: 540, minHeight: GlobeSurface.controlsWindowMinimumHeight)
         .preferredColorScheme(tuning.dark ? .dark : .light)
         .onChange(of: tuning.dark) { _, value in
-            NSApp.controlsWindow?.appearance = NSAppearance(named: value ? .darkAqua : .aqua)
+            // The welcome has the controls' appearance.
+            for window in [NSApp.controlsWindow, NSApp.welcomeWindow] {
+                window?.appearance = NSAppearance(named: value ? .darkAqua : .aqua)
+            }
         }
         .onChange(of: desktopGlass.state) { _, _ in writeWindowInfo() }
         // A change made in System Settings while the app runs shows on return.

@@ -13,6 +13,10 @@ struct GlobeSurface: NSViewRepresentable {
     /// Called with the new side when the user resizes the floating globe by
     /// scrolling or pinching over it; the host stores it as `panelSize`.
     var panelResized: (Double) -> Void = { _ in }
+    /// Called each time the globe has gone out into the floating panel and
+    /// the panel is on screen, placed and sized, with the controls resized
+    /// beside it.
+    var floated: () -> Void = {}
 
     /// The smallest floating size, for the slider, scroll and pinch, and the
     /// remembered size (the library allows down to 64).
@@ -88,6 +92,7 @@ struct GlobeSurface: NSViewRepresentable {
         coordinator.capture = capture
         coordinator.sizeLink.hostChanged(panelSize)
         coordinator.panelResized = panelResized
+        coordinator.floated = floated
         // Reparent and resize after SwiftUI has finished its current layout.
         DispatchQueue.main.async { [weak coordinator, weak view] in
             guard let coordinator, let view else { return }
@@ -108,6 +113,7 @@ struct GlobeSurface: NSViewRepresentable {
         var glassEffect = 0.45
         var sizeLink: PanelSizeLink
         var panelResized: (Double) -> Void = { _ in }
+        var floated: () -> Void = {}
         weak var capture: DesktopGlassCapture?
         private var presentedFloating = false
         private var embeddedWindowFrame: NSRect?
@@ -132,6 +138,7 @@ struct GlobeSurface: NSViewRepresentable {
                     embeddedWindowFrame = controls.frame
                     floating.show(host, beside: controls)
                     resizeControls(controls, floating: true)
+                    floated()
                 }
             } else {
                 moveHost(to: container)
@@ -238,11 +245,16 @@ struct PanelSizeLink: Equatable {
 extension NSUserInterfaceItemIdentifier {
     /// The controls window's identifier.
     static let controlsWindow = NSUserInterfaceItemIdentifier("snow-globe-controls")
+    /// The welcome window's identifier.
+    static let welcomeWindow = NSUserInterfaceItemIdentifier("snow-globe-welcome")
 }
 
 extension NSApplication {
     /// The controls window, once it has been made.
     var controlsWindow: NSWindow? { windows.first { $0.identifier == .controlsWindow } }
+
+    /// The welcome window, once it has been opened.
+    var welcomeWindow: NSWindow? { windows.first { $0.identifier == .welcomeWindow } }
 
     /// The floating globe's panel, once the globe has floated.
     var floatingGlobeWindow: NSWindow? { windows.first { $0.identifier == FloatingSnowGlobePanel.windowIdentifier } }

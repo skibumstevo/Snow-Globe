@@ -151,6 +151,111 @@ final class DemoSettingsTests: XCTestCase {
         XCTAssertTrue(launch(floating, "--embedded", "--floating").floating)
     }
 
+    // MARK: A first launch
+
+    /// A first launch is one with neither a tuning nor an activity source
+    /// saved: either alone is not one, Sparkle's keys and the floating
+    /// globe's place alone still are, and after a reset it is one again.
+    @MainActor
+    func testAFirstLaunchIsOneWithNeitherATuningNorASourceSaved() throws {
+        let (defaults, domain) = try scratchSettings()
+        XCTAssertTrue(DemoSettings.isFirstLaunch(defaults), "Nothing saved")
+        defaults.set(true, forKey: "SUHasLaunchedBefore")
+        defaults.set(false, forKey: "SUEnableAutomaticChecks")
+        defaults.set("700 300 300 300 0 0 1512 949 ", forKey: "NSWindow Frame SnowGlobeFloatingPanel")
+        XCTAssertTrue(DemoSettings.isFirstLaunch(defaults), "Sparkle's keys or the floating globe's place counted")
+
+        DemoTuning().save(to: defaults)
+        XCTAssertFalse(DemoSettings.isFirstLaunch(defaults), "A saved tuning alone")
+        DemoSettings.reset(defaults, domain: domain)
+        XCTAssertTrue(DemoSettings.isFirstLaunch(defaults), "After a reset")
+
+        defaults.set(ActivitySource.manual.rawValue, forKey: DemoModel.sourceKey)
+        XCTAssertFalse(DemoSettings.isFirstLaunch(defaults), "A saved source alone")
+        DemoSettings.reset(defaults, domain: domain)
+        XCTAssertTrue(DemoSettings.isFirstLaunch(defaults), "After a reset")
+    }
+
+    /// A first launch writes the globe floating at 300 points, following
+    /// Claude, everything else at the defaults; the next start finds them
+    /// and is not a first launch.
+    @MainActor
+    func testAFirstLaunchWritesTheGlobeFloatingAt300FollowingClaude() throws {
+        let defaults = try scratchSettings().defaults
+        XCTAssertTrue(DemoSettings.beginFirstLaunch(defaults))
+        var expected = DemoTuning()
+        expected.floating = true
+        expected.globeSize = 300
+        XCTAssertEqual(DemoTuning.load(from: defaults), expected)
+        XCTAssertEqual(DemoTuning.firstLaunch, expected)
+        XCTAssertEqual(defaults.string(forKey: DemoModel.sourceKey), "claude")
+        XCTAssertEqual(DemoModel.chosenSource(launchOption: nil, remembered: defaults.string(forKey: DemoModel.sourceKey)),
+                       .claude)
+        XCTAssertEqual(launch(DemoTuning.load(from: defaults)), expected, "The next start does not read it back as written")
+        XCTAssertFalse(DemoSettings.isFirstLaunch(defaults))
+        XCTAssertFalse(DemoSettings.beginFirstLaunch(defaults), "The next start was a first launch too")
+    }
+
+    /// At any other start nothing is written: what is saved stays as it is,
+    /// and what is not saved is not added.
+    @MainActor
+    func testOnlyAFirstLaunchWritesAnything() throws {
+        let (defaults, domain) = try scratchSettings()
+        defaults.set(ActivitySource.manual.rawValue, forKey: DemoModel.sourceKey)
+        XCTAssertFalse(DemoSettings.beginFirstLaunch(defaults))
+        XCTAssertFalse(DemoTuning.exists(in: defaults), "A tuning was written beside a saved source")
+        XCTAssertEqual(defaults.string(forKey: DemoModel.sourceKey), "manual")
+
+        DemoSettings.reset(defaults, domain: domain)
+        var saved = DemoTuning()
+        saved.particleSize = 3
+        saved.save(to: defaults)
+        XCTAssertFalse(DemoSettings.beginFirstLaunch(defaults))
+        XCTAssertEqual(DemoTuning.load(from: defaults), saved, "A saved tuning was changed")
+        XCTAssertNil(defaults.string(forKey: DemoModel.sourceKey), "A source was written beside a saved tuning")
+    }
+
+    /// The first launch's 300 points are brought into what fits, as a
+    /// remembered size is, on a screen with less room.
+    @MainActor
+    func testAFirstLaunchsSizeIsBroughtIntoWhatFits() throws {
+        let defaults = try scratchSettings().defaults
+        XCTAssertTrue(DemoSettings.beginFirstLaunch(defaults))
+        let options = LaunchOptions(["/path/to/Snow Globe"])
+        XCTAssertEqual(DemoTuning.atLaunch(saved: DemoTuning.load(from: defaults), options: options,
+                                           largestGlobeSize: 1_000).globeSize, 300)
+        XCTAssertEqual(DemoTuning.atLaunch(saved: DemoTuning.load(from: defaults), options: options,
+                                           largestGlobeSize: 250).globeSize, 250)
+    }
+
+    /// The defaults stay as they are: a field missing from a saved tuning
+    /// is still read as embedded at 420 points.
+    func testTheDefaultsAreNotTheFirstLaunchs() throws {
+        XCTAssertFalse(DemoTuning().floating)
+        XCTAssertEqual(DemoTuning().globeSize, 420)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(DemoTuning.firstLaunch))
+                                   as? [String: Any])
+        object.removeValue(forKey: "floating")
+        object.removeValue(forKey: "globeSize")
+        let tuning = DemoTuning.decode(try JSONSerialization.data(withJSONObject: object))
+        XCTAssertFalse(tuning.floating, "A missing field was read as the first launch's")
+        XCTAssertEqual(tuning.globeSize, 420)
+    }
+
+    /// Launch options win over what a first launch writes, as over what is
+    /// remembered.
+    @MainActor
+    func testLaunchOptionsWinAtAFirstLaunch() throws {
+        let defaults = try scratchSettings().defaults
+        XCTAssertTrue(DemoSettings.beginFirstLaunch(defaults))
+        let written = DemoTuning.load(from: defaults)
+        XCTAssertFalse(launch(written, "--embedded").floating)
+        XCTAssertFalse(launch(written, "--light").dark)
+        XCTAssertEqual(launch(written, "--particle-size", "7.5").particleSize, 7.5)
+        XCTAssertEqual(DemoModel.chosenSource(launchOption: "manual", remembered: defaults.string(forKey: DemoModel.sourceKey)),
+                       .manual)
+    }
+
     // MARK: What the globe is given
 
     func testTheGlobesConfigurationFieldByField() {
@@ -215,6 +320,7 @@ final class DemoSettingsTests: XCTestCase {
     func testTheKeysInTheDefaultsAreThese() {
         XCTAssertEqual(DemoTuning.key, "DemoTuning")
         XCTAssertEqual(DemoModel.sourceKey, "ActivitySource")
+        XCTAssertEqual(WelcomePager.key, "WelcomePage")
     }
 
     /// A tuning as it is saved, written out by hand, with no value at its
