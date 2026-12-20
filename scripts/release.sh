@@ -1,8 +1,11 @@
 #!/bin/bash
 # Make a release: build the app signed with a Developer ID Application
-# certificate, have Apple's notary service check the app and then the disk
-# image, staple Apple's ticket to each, and check the image as another Mac
-# would (check-release.sh). The result is build/Snow Globe.dmg.
+# certificate, sign the helpers inside Sparkle's framework with it too, have
+# Apple's notary service check the app and then the disk image, staple
+# Apple's ticket to each, and check the image as another Mac would
+# (check-release.sh). The result is build/Snow Globe.dmg. Every program
+# inside the app then carries the Developer ID, a secure timestamp and the
+# hardened runtime.
 #
 #   ./scripts/release.sh PROFILE MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION=N
 #
@@ -56,6 +59,48 @@ image="$project_dir/build/Snow Globe.dmg"
   "DEVELOPMENT_TEAM=$team" \
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
   OTHER_CODE_SIGN_FLAGS=--timestamp
+
+# Sparkle's helpers come signed ad hoc, and Xcode signs the framework when it
+# copies it into the app but not the helpers inside it. They are signed here,
+# inside out, each on its own, as Sparkle's documentation does it
+# (https://sparkle-project.org/documentation/sandboxing/, "Code Signing"),
+# with a secure timestamp added. Autoupdate is signed without the
+# com.apple.application-identifier entitlement it is shipped with: that
+# entitlement needs a provisioning profile, and without one macOS may refuse
+# to start the program that installs each update. --deep is not used: it
+# would sign every helper alike. The app's seal records the framework's
+# signature, so the app is signed again last, keeping its identifier, its
+# entitlements and the hardened runtime.
+sign() { codesign --force --sign "Developer ID Application" --timestamp --options runtime "$@"; }
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+sign "$sparkle/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$sparkle/Versions/B/XPCServices/Downloader.xpc"
+sign "$sparkle/Versions/B/Autoupdate"
+sign "$sparkle/Versions/B/Updater.app"
+sign "$sparkle"
+sign --preserve-metadata=identifier,entitlements "$app"
+
+# Every program inside the app must now carry this team's Developer ID
+# Application signature; one that does not would be refused by the notary
+# service, or by macOS on another Mac. A newer Sparkle could bring a helper
+# that the lines above do not name. The requirement names Apple's root, the
+# Developer ID intermediate certificate, a Developer ID Application leaf
+# certificate and the team in it.
+requirement="=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+requirement+=" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+requirement+=" and certificate leaf[subject.OU] = \"$team\""
+unsigned=""
+while IFS= read -r -d '' file; do
+  if [[ "$(file -b "$file")" == Mach-O* ]] && ! codesign --verify --strict -R "$requirement" "$file" 2>/dev/null; then
+    unsigned+="  ${file#"$app/"}"$'\n'
+  fi
+done < <(find "$app" -type f -print0)
+if [ -n "$unsigned" ]; then
+  echo "release: these programs inside the app are not signed with the Developer ID of team $team:" >&2
+  printf '%s' "$unsigned" >&2
+  exit 1
+fi
+codesign --verify --deep --strict "$app"
 
 # Send a file to Apple's notary service, wait for its answer and staple the
 # ticket to the original. Stops unless the answer is Accepted.

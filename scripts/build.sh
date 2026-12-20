@@ -3,7 +3,9 @@
 # check its signature.
 #
 # Signing comes from Config/Signing.xcconfig: ad hoc, or your own identity
-# when Config/Local.xcconfig exists (see Local.xcconfig.example).
+# when Config/Local.xcconfig exists (see Local.xcconfig.example). Xcode signs
+# Sparkle's framework with it but leaves the helpers inside the framework as
+# Sparkle ships them, signed ad hoc; scripts/release.sh signs those too.
 # Arguments are passed to xcodebuild as build settings, for example
 #   ./scripts/build.sh MARKETING_VERSION=1.1.0 CURRENT_PROJECT_VERSION=N
 # The generic macOS destination builds a universal (arm64 + x86_64) app.
