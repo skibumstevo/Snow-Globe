@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 
 /// The sign that an update waits: when it shows, its words, and the
-/// snowflake with the dot, drawn off screen.
+/// snowflake with the dot, drawn off screen; and the session around it: while
+/// an update is open, and what a reopen of the app then does.
 final class UpdateSignTests: XCTestCase {
     private func waiting(_ version: String = "1.2.2") -> UpdateSign {
         var sign = UpdateSign()
@@ -46,6 +47,67 @@ final class UpdateSignTests: XCTestCase {
         var sign = waiting()
         sign.updateFound(displayVersion: "1.2.3", userInitiated: false)
         XCTAssertEqual(sign.waitingVersion, "1.2.3")
+    }
+
+    // MARK: The session
+
+    private func session(foundBy userInitiated: Bool) -> UpdateSession {
+        var session = UpdateSession()
+        session.updateFound(displayVersion: "1.2.2", userInitiated: userInitiated)
+        return session
+    }
+
+    func testNothingIsOpenAtFirst() {
+        let session = UpdateSession()
+        XCTAssertFalse(session.isUpdateOpen)
+        XCTAssertEqual(session.sign, UpdateSign())
+        XCTAssertEqual(session.reopenAnswer, .showControls)
+    }
+
+    func testAnUpdateFoundBySparklesOwnCheckIsASignAndOpen() {
+        let session = session(foundBy: false)
+        XCTAssertEqual(session.sign.waitingVersion, "1.2.2")
+        XCTAssertTrue(session.isUpdateOpen)
+        XCTAssertEqual(session.reopenAnswer, .bringUpdateForward)
+    }
+
+    /// Sparkle's window is on screen once the update is seen, so a reopen
+    /// still brings it forward.
+    func testAnUpdateSeenIsNoSignButStaysOpen() {
+        var session = session(foundBy: false)
+        session.updateSeen()
+        XCTAssertFalse(session.sign.isWaiting)
+        XCTAssertTrue(session.isUpdateOpen)
+        XCTAssertEqual(session.reopenAnswer, .bringUpdateForward)
+    }
+
+    func testAFinishedSessionLeavesNoSignAndNothingOpen() {
+        for seen in [false, true] {
+            var session = session(foundBy: false)
+            if seen { session.updateSeen() }
+            session.sessionFinished()
+            XCTAssertEqual(session, UpdateSession(), "seen: \(seen)")
+            XCTAssertEqual(session.reopenAnswer, .showControls, "seen: \(seen)")
+        }
+    }
+
+    /// The sign stays as it was while such an update opens and closes, so
+    /// nothing in the menu bar or the notifications changes with it.
+    func testAnUpdateFoundByACheckThePersonAskedForIsOpenWithoutASign() {
+        var session = session(foundBy: true)
+        XCTAssertEqual(session.sign, UpdateSign())
+        XCTAssertTrue(session.isUpdateOpen)
+        XCTAssertEqual(session.reopenAnswer, .bringUpdateForward)
+        session.sessionFinished()
+        XCTAssertEqual(session, UpdateSession())
+        XCTAssertEqual(session.reopenAnswer, .showControls)
+    }
+
+    /// A check that finds nothing ends its session too.
+    func testAFinishWithNothingFoundChangesNothing() {
+        var session = UpdateSession()
+        session.sessionFinished()
+        XCTAssertEqual(session, UpdateSession())
     }
 
     // MARK: The words

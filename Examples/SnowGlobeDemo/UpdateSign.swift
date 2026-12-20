@@ -1,6 +1,48 @@
-// The app's own sign that an update is waiting.
+// What the app follows of Sparkle's update sessions: whether an update is
+// open, and its own sign that one is waiting.
 
 import AppKit
+
+/// Sparkle's session with an update, as Sparkle reports it to the app: from
+/// its word that it will show an update, found by its own check or by one the
+/// person asked for, until the session ends, the update is open.
+///
+/// While an update is open, the window the person wants is Sparkle's, the
+/// update's or, during a download or an installation, its status window, so a
+/// reopen of the app (a click on its Dock icon or on its notification) brings
+/// that window forward rather than the controls.
+struct UpdateSession: Equatable {
+    /// The sign for an update in this session that Sparkle found by itself
+    /// and has not yet shown.
+    private(set) var sign = UpdateSign()
+    private(set) var isUpdateOpen = false
+
+    /// What the app does when macOS asks it to reopen.
+    enum ReopenAnswer {
+        case bringUpdateForward
+        case showControls
+    }
+
+    /// Sparkle is about to show an update.
+    mutating func updateFound(displayVersion: String, userInitiated: Bool) {
+        isUpdateOpen = true
+        sign.updateFound(displayVersion: displayVersion, userInitiated: userInitiated)
+    }
+
+    /// The person has seen the update; it stays open until the session ends.
+    mutating func updateSeen() {
+        sign.updateNoLongerWaits()
+    }
+
+    /// The session ended: the update was installed, skipped, put off or
+    /// closed, or it failed.
+    mutating func sessionFinished() {
+        isUpdateOpen = false
+        sign.updateNoLongerWaits()
+    }
+
+    var reopenAnswer: ReopenAnswer { isUpdateOpen ? .bringUpdateForward : .showControls }
+}
 
 /// An update that Sparkle found by itself and has not yet shown.
 ///
