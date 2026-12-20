@@ -12,12 +12,13 @@ The globe and its library are by Scott Ryder ([Tessera-Technology/Snow-Globe](ht
 - **Rest when unseen.** Drawing stops while nobody can see the globe and once disconnected snow has settled.
 - **Context particles that ask for attention** (`emphasis: .attention`).
 - **App comforts:** a menu-bar item, Open at login, remembered settings and launch options that report typing mistakes.
+- **Updates of the app**, with [Sparkle](https://sparkle-project.org): it asks before it looks, and installs nothing until you choose to.
 
 ## Requirements
 
 - **The library:** macOS 14 or later, or iOS/iPadOS 17 or later, with a Metal GPU. Swift tools 5.9 or later. No third-party dependencies.
-- **The app and the screen saver:** macOS 14 or later. They are built and tested with Xcode 27.3.
-- **Building** needs Xcode's Metal Toolchain component to compile the shaders.
+- **The app and the screen saver:** macOS 14 or later. They are built and tested with Xcode 27.3. The app links Sparkle 2.11.0; the screen saver and the library do not.
+- **Building** needs Xcode's Metal Toolchain component to compile the shaders. Building the app fetches the Sparkle package from `github.com/sparkle-project/Sparkle`: exactly version 2.11.0, at the revision pinned in `Package.resolved`, and its prebuilt framework, checked against the SHA-256 in Sparkle's own manifest. Xcode keeps them under `build/SourcePackages` and in its cache, `~/Library/Caches/org.swift.swiftpm`.
 - An HDR (EDR) display shows highlights above white. Other displays work.
 
 The library is written for iOS as well, but only the Mac side is built and tested here.
@@ -30,11 +31,13 @@ The library is written for iOS as well, but only the Mac side is built and teste
 ./scripts/build.sh MARKETING_VERSION=1.2.0 CURRENT_PROJECT_VERSION=N
 ```
 
-N is the build number. This builds a universal Release app (Apple silicon and Intel), with the screen saver inside it, at `build/Build/Products/Release/Snow Globe.app`, then checks its signature. Extra arguments go to `xcodebuild` as build settings. A plain `./scripts/build.sh` works too, but the app then has no version number.
+N is the build number. This builds a universal Release app (Apple silicon and Intel), with the screen saver inside it, at `build/Build/Products/Release/Snow Globe.app`, then checks its signature. Extra arguments go to `xcodebuild` as build settings. A plain `./scripts/build.sh` works too, but the app then has no version number, and so no updater (see Updates).
 
 To run it: `open 'build/Build/Products/Release/Snow Globe.app'`.
 
 **Signing.** `Config/Signing.xcconfig` signs the app ad hoc ("to run locally"), so it builds on any Mac without a certificate. To sign with your own Apple Development certificate, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and fill in your identity, team and bundle identifier. Git ignores that file, and the build picks it up by itself. Keep the same identity and bundle identifier from build to build: macOS then remembers the app's Screen Recording permission. An ad hoc app is asked again after every rebuild.
+
+Signed ad hoc, the app carries the entitlement `com.apple.security.cs.disable-library-validation` (`Config/AdHoc.entitlements`): under the hardened runtime, macOS lets a program load only libraries signed by its own team, and an ad hoc app has no team, so it would refuse Sparkle's framework and the app would not start. When a team is set, by `Config/Local.xcconfig` or by `scripts/release.sh`, the app carries no entitlements file and library validation stays on.
 
 **The Xcode project.** Open `Snow Globe.xcodeproj` and run the **Snow Globe** scheme on My Mac. The project file is the only description of the project; change it in Xcode or by hand. The app uses the library as a local package (`.`): there is no copy of the renderer or the shaders in the app.
 
@@ -86,10 +89,13 @@ So making an image needs neither the Finder nor a screen. The two scripts are ru
 
 A release is a disk image that another Mac opens without anyone getting around macOS's checks on downloaded software. The app, its screen saver and the image are signed with a Developer ID Application certificate; Apple's notary service checks the app and then the image; and Apple's ticket is stapled to both, so that a copy of the app dragged out of the image opens on a Mac that is offline.
 
-It needs two things, once:
+It needs three things, once:
 
 - **The certificate.** In Xcode: Settings › Accounts, the team, Manage Certificates, then + and Developer ID Application. It needs a paid Apple Developer account. The release is signed for the certificate's own team; `Config/Local.xcconfig` gives the bundle identifier, as for any signed build (see Signing).
 - **The notary sign-in**, kept in the keychain under a name of your choosing: `xcrun notarytool store-credentials NAME`. It asks for the Apple Account, the team and an app-specific password (made at account.apple.com) and keeps them in the keychain.
+- **The update key**, which signs every update and the list of updates (see Updates). Sparkle's `generate_keys`, in `build/SourcePackages/artifacts/sparkle/Sparkle/bin/` once a build has fetched the package, makes an Ed25519 key pair. It keeps the private half in the login keychain, as the item "Private key for signing Sparkle updates" (service `https://sparkle-project.org`, account `ed25519`), and prints the public half, which goes into `Examples/SnowGlobeDemo/Info.plist` as `SUPublicEDKey`. `generate_keys -p` prints the public half again; `generate_keys -x FILE` writes the private half to a file, to keep a copy; `generate_keys -f FILE` puts it into the keychain of another Mac.
+
+Each release needs a build number higher than that of every earlier release, and `release-notes/VERSION.md`, where VERSION is the app's version (1.2.0, not the build number): a few lines of Markdown for the person who is offered the update.
 
 Then one command makes the release:
 
@@ -97,25 +103,38 @@ Then one command makes the release:
 ./scripts/release.sh NAME MARKETING_VERSION=1.2.0 CURRENT_PROJECT_VERSION=N
 ```
 
-It builds the app signed for release, sends it to Apple's notary service and waits for the answer, staples the ticket, makes the image with `scripts/package.sh`, signs it, sends it to Apple and staples it in the same way, and checks the result. It stops at the first thing that fails; when Apple refuses a submission it prints Apple's log of it. It uploads the app and the image to Apple and nothing else. The last line gives the image's path, size and SHA-256.
+It builds the app signed for release. It then signs the helpers inside Sparkle's framework (`Installer.xpc`, `Downloader.xpc`, `Autoupdate` and `Updater.app`), then the framework, then the app again, each on its own (never with `--deep`), with the Developer ID Application certificate, a secure timestamp and the hardened runtime, as Sparkle's documentation does it. `Autoupdate` comes from Sparkle with the entitlement `com.apple.application-identifier`, which needs a provisioning profile that a release does not have; it is signed without it. Before anything goes to Apple, `release.sh` checks that every program inside the app carries this team's Developer ID Application signature, and stops if one does not. A plain `scripts/build.sh` leaves Sparkle's helpers signed ad hoc, as Sparkle ships them; only `release.sh` signs them.
 
-`./scripts/check-release.sh IMAGE` looks at any disk image: every check that `release.sh` ends with, one line each, `ok` or `FAULT`, and an exit status of 1 if there was a fault. Besides the signatures and Apple's tickets, it checks that the image holds the app, the link, the window's picture and the Finder's record and nothing else, that the picture and the record are the repository's, and that the license inside the app and inside the screen saver is the repository's. Its last check loads the screen saver with `scripts/check-saver.sh`, which runs the screen saver's code, so it does that only for an image of your own: one in which nothing else was found wrong, and whose app and screen saver are signed with the Developer ID Application certificate of a team in this Mac's keychain. For any other image it says that the screen saver was not loaded and why, and exits 1: with faults, the image is not fit; without, the check is incomplete. It mounts the image read-only and out of the Finder's sight, and unmounts it again. It uploads nothing and changes nothing; `spctl` and `stapler validate`, which it runs, are macOS's own checks and may consult Apple.
+Then it sends the app to Apple's notary service and waits for the answer, staples the ticket, makes the image with `scripts/package.sh`, signs it, sends it to Apple and staples it in the same way, and checks the result. Last, it adds the image to the list of updates with `scripts/update-feed.sh` (below). It stops at the first thing that fails; when Apple refuses a submission it prints Apple's log of it. If only the last step stops (when there are no release notes yet, for example), the image is finished at `build/Snow Globe.dmg`, and `./scripts/update-feed.sh "build/Snow Globe.dmg"` alone does that step again. `release.sh` uploads the app and the image to Apple and nothing else. It gives the image's path, size and SHA-256.
+
+`./scripts/update-feed.sh IMAGE` adds a finished release image to `appcast.xml`, the list of updates that the app reads. It reads the version, the build number, the bundle identifier and the public key from the app inside the image, which it mounts read-only, out of the Finder's sight. It runs Sparkle's `generate_appcast` in `build/update-feed/`, on the image renamed `Snow-Globe-VERSION.dmg`, the release notes and the list as it was. `generate_appcast` signs the image and the list with the private key from the login keychain, embeds the notes in the new item, keeps every earlier item and makes no delta updates; it keeps a copy of the app in `~/Library/Caches/Sparkle_generate_appcast`. Further options go to `generate_appcast`, so `--ed-key-file FILE` signs with a key kept in a file instead. The script then checks the result, one line each, `ok` or `FAULT`: the new item names this version, build, length and download address; the list names the app's bundle identifier; the image's signature and the list's own hold under the public key inside the image's app; the build is higher than every earlier one; and every earlier item is still there, unchanged. Only if nothing is wrong does the result replace `appcast.xml`, in the working tree and not committed, and the image is left at `build/Snow-Globe-VERSION.dmg`. On a fault it exits 1 and `appcast.xml` stays as it was. It uploads nothing.
+
+The list is an RSS feed signed as a whole. For each release, newest first, it gives the version and the build number, a date, the oldest macOS it runs on (14.0), the release notes, and the image's download address, length and signature. It says nothing about who reads it.
+
+**Publishing a release.** Attach `build/Snow-Globe-VERSION.dmg` to a GitHub release of this repository whose tag is VERSION, so that it can be downloaded from `https://github.com/skibumstevo/Snow-Globe/releases/download/VERSION/Snow-Globe-VERSION.dmg`, the address the list gives. Then commit `appcast.xml` and push it to `main`, last: the app reads the list at `https://raw.githubusercontent.com/skibumstevo/Snow-Globe/main/appcast.xml`, so that push is what offers the update. Pushed before the image is attached, the list would offer a download that is not there.
+
+**Releasing your own copy.** Change `SUFeedURL` in `Examples/SnowGlobeDemo/Info.plist` to the address of your own list and `SUPublicEDKey` to your own public key, and the two addresses at the top of `scripts/update-feed.sh`: where your images are downloaded from, and your project's page. The list names the bundle identifier of the app in the image, the one your `Config/Local.xcconfig` gives, and the app takes only a list that names its own.
+
+`./scripts/check-release.sh IMAGE` looks at any disk image: every check that `release.sh` makes of the image, one line each, `ok` or `FAULT`, and an exit status of 1 if there was a fault. Besides the signatures and Apple's tickets, it checks that the image holds the app, the link, the window's picture and the Finder's record and nothing else, that the picture and the record are the repository's, and that the license inside the app and inside the screen saver is the repository's. Every program inside the app other than the app's and the screen saver's own, found by walking the bundle (Sparkle's framework and its helpers), must be signed by a Developer ID Application certificate of the app's team, with a secure timestamp and the hardened runtime, and carry no entitlement that needs a provisioning profile. The app must not carry `com.apple.security.cs.disable-library-validation`; Sparkle's license inside the app must be the repository's `LICENSE-Sparkle`; and every update setting in `Examples/SnowGlobeDemo/Info.plist` must stand in the app's Info.plist with the same value. Its last check loads the screen saver with `scripts/check-saver.sh`, which runs the screen saver's code, so it does that only for an image of your own: one in which nothing else was found wrong, and whose app and screen saver are signed with the Developer ID Application certificate of a team in this Mac's keychain. For any other image it says that the screen saver was not loaded and why, and exits 1: with faults, the image is not fit; without, the check is incomplete. It mounts the image read-only and out of the Finder's sight, and unmounts it again. It uploads nothing and changes nothing; `spctl` and `stapler validate`, which it runs, are macOS's own checks and may consult Apple.
 
 ### What is where
 
 - `Sources/SnowGlobe`: the library, with its shaders in `Shaders/Particles.metal`.
 - `Tests/SnowGlobeTests`: the library's tests, including the GPU checks.
-- `Examples/SnowGlobeDemo`: the app. Its tests are in `Examples/SnowGlobeDemoTests` and run only through Xcode.
+- `Examples/SnowGlobeDemo`: the app. Its tests are in `Examples/SnowGlobeDemoTests` and run only through Xcode. Its update settings are in `Examples/SnowGlobeDemo/Info.plist`, which Xcode merges with the keys it makes itself.
 - `Examples/SnowGlobeSaver`: the screen saver, `Snow Globe.saver`.
-- `scripts`: `build.sh`, `validate.sh`, `check-saver.sh`, `package.sh`, which makes the disk image, `release.sh`, which makes a release, `check-release.sh`, which checks a disk image, `make-icon.py`, which makes the app icon, and `draw-disk-image-background.py` and `make-disk-image-window.py`, which make the two files in `scripts/disk-image/` that give the disk image's window its look.
+- `Config`: the signing settings, `Signing.xcconfig`, `Local.xcconfig.example`, and `AdHoc.entitlements`, which only a copy signed ad hoc carries.
+- `scripts`: `build.sh`, `validate.sh`, `check-saver.sh`, `package.sh`, which makes the disk image, `release.sh`, which makes a release, `check-release.sh`, which checks a disk image, `update-feed.sh`, which adds a release to the list of updates, with its check `update-feed.swift`, `make-icon.py`, which makes the app icon, and `draw-disk-image-background.py` and `make-disk-image-window.py`, which make the two files in `scripts/disk-image/` that give the disk image's window its look.
+- `appcast.xml`, the list of updates the app reads, which `update-feed.sh` writes, and `release-notes/`, the notes of each release. Both are there once a first release has been made.
+- `LICENSE-Sparkle`: Sparkle's license.
 
 ## The app
 
 The controls window shows the globe and its controls. **Activity source** chooses what drives the globe. While it is Claude, a key under the line that says what the app sees shows the three signs, Working, Needs you and Finished, with the switch **Differentiate without color** at its end (on a row of its own in a narrow window); the key's help tells the rest. **Free-floating globe** moves the globe into its own panel on the desktop. **Frame rate** (Display, 60, 30) lowers the drawing rate to save power; the snow moves at the same speed. The **Screen saver** line installs the screen saver. Below them are motion sensitivity and **Shake globe**, **Glass effect**, the simulated connection, **Attach file / Remove / Send** for context particles, the effort slider and the particle sliders.
 
-The app keeps a **menu-bar item** (a snowflake): Show Controls, Activity Source, Reset Settings… and Quit, and Update Screen Saver… while the installed screen saver comes from another build (see The screen saver). Closing the controls window does not quit the app. **Open at login** is off until you switch it on; if macOS wants approval, a line says so with a button to System Settings › General › Login Items.
+The app keeps a **menu-bar item** (a snowflake): Show Controls, Activity Source, Reset Settings… and Quit, Update Screen Saver… while the installed screen saver comes from another build (see The screen saver), and Check for Updates… in a copy that takes updates (see Updates). Closing the controls window does not quit the app. **Open at login** is off until you switch it on; if macOS wants approval, a line says so with a button to System Settings › General › Login Items.
 
-The app remembers its tuning, the floating globe's place and size, the activity source, Differentiate without color once it has been changed in the app, and a **Later** given to the question about updating the screen saver. **Reset Settings…** asks first, then returns all of these to their defaults and restarts the app. It does not change Open at login. An installed screen saver stays installed and goes back to its default look.
+The app remembers its tuning, the floating globe's place and size, the activity source, Differentiate without color once it has been changed in the app, and a **Later** given to the question about updating the screen saver. **Reset Settings…** asks first, then returns all of these to their defaults and restarts the app. It does not change Open at login. An installed screen saver stays installed and goes back to its default look. In a copy that takes updates, the reset also forgets the answer to whether to check for updates automatically (see Updates).
 
 ### What the globe follows
 
@@ -163,6 +182,17 @@ Replacing the app leaves an installed screen saver as it was. So when the app st
 The installer touches one item only, `Snow Globe.saver` in that folder, and only if it is a Snow Globe screen saver and a real folder. Anything else with that name, or a link, is left alone. After installing, updating or removing, the app ends this user's screen saver helper processes (`legacyScreenSaver`), so the next start loads the new copy. A preview showing at that moment goes blank until it is shown again. If System Settings was open, quit and reopen it to see the new entry.
 
 The screen saver takes the globe's shape, particle count, particle size, idle speed, trail length and frame rate. Changes show the next time it starts.
+
+### Updates
+
+A copy built for release looks for updates of itself with Sparkle, in Sparkle's own windows. **Check for Updates…** stands in the snowflake menu, before Reset Settings…, and in the Snow Globe menu, under About Snow Globe. Sparkle enables it while a check can start.
+
+- **The question.** At its first start the app asks nothing and looks for nothing. At the second start Sparkle asks, in a window of its own, "Check for updates automatically?", with **Check Automatically** and **Don’t Check**. With **Check Automatically** it looks at once and then once a day; with **Don’t Check**, only when **Check for Updates…** is chosen. The window offers nothing else: this app lets Sparkle neither download and install updates by itself nor send a system profile. Reset Settings forgets the answer; the app restarts, and the question comes at the start after that.
+- **An update** is shown in Sparkle's window **Software Update**, which names the new version and the one installed, shows the release notes, and offers **Install Update**, **Skip This Version** and **Remind Me Later**. Nothing is downloaded or installed before **Install Update** is chosen.
+- **Signed.** The app takes a list of updates only if it is signed with the private half of the key whose public half is in its Info.plist, and names the app's bundle identifier. It opens a downloaded image only after checking the image's signature under the same key, and it takes a disk image only, never an installer package. A release's app and image are also signed with the Developer ID and notarized (see Release).
+- **When Sparkle finds an update by itself,** it shows it only while Snow Globe is the active app, or as soon as it becomes so. Clicking the floating globe does not make it active; **Show Controls**, the app's Dock icon or Command-Tab do. **Check for Updates…** makes the app active and shows its answer at once.
+- **After an update** Sparkle starts the new copy, which asks about a screen saver from another build as at any start (see The screen saver).
+- **A copy without updates.** The app makes its updater only when its Info.plist names a build number, the address of the list (`SUFeedURL`) and the public key (`SUPublicEDKey`). A copy without them, such as one from a plain `./scripts/build.sh` or from Xcode, has no updater: no Check for Updates… in either menu, no question and no request.
 
 ### Launch options
 
@@ -354,7 +384,7 @@ let globe = SnowGlobeNSView(frame: bounds, activity: 0.3, configuration: setting
 
 ## Privacy
 
-Nothing in Snow Globe sends anything off the Mac: the app, the screen saver and the library contain no network code.
+The library and the screen saver contain no network code. The app sends nothing off the Mac except Sparkle's requests for updates, described under **Looking for updates** below; a copy without an updater makes none.
 
 **Following Claude** (only while **Activity source** is **Claude**) reads two things:
 
@@ -383,7 +413,16 @@ Nothing in a distributed notification says who posted it, so none of these can b
 
 **The system log.** The app writes a line when a screen saver starts or stops watching: the effort as a percentage, the number of particles, whether the snow is up, and how many answers were sent in how many seconds. The screen saver writes a line when the app starts or stops answering, and, under category `screensaver`, what its check saw: when none of a cloud's frames is being confirmed on screen, with the frames drawn, confirmed and reported not shown; whether another of its views is then tried or the cloud draws on; after how long a frame is confirmed again; and, when a session ends, how long the cloud was up, the same three counts and how many times it went unseen. Only the first three times a cloud goes unseen are written; later ones are counted in the last line. They are marked public so they can be read: `/usr/bin/log show --last 1h --predicate 'subsystem == "SnowGlobe"'`. Launch option mistakes go to the log under the app's bundle identifier, category `launch`.
 
-**Other files.** The app keeps its settings in its own preferences. The files named by `--activity-log` and `--window-info` are written only when those options are given.
+**Looking for updates** (only in a copy that has an updater; see Updates):
+
+- **When.** Never at the first start, and never before the question at the second start has been answered. After **Check Automatically**, Sparkle asks for the list at once, then whenever a day has passed since it last asked, while the app runs, and at a start that comes more than a day after the last time. After **Don’t Check** it asks on no schedule. **Check for Updates…** asks each time it is chosen.
+- **Of which hosts.** The list is asked of `raw.githubusercontent.com`, at the address in `SUFeedURL`. An image is asked of `github.com`, at the address the list gives, and only after **Install Update** is chosen.
+- **What a request carries.** An HTTPS request with no query and no body. Sparkle sets two headers: the user agent, `Snow Globe/VERSION Sparkle/2.11.0`, with the app's version, and for the list `Accept: application/rss+xml,*/*;q=0.1`. It sets no other header. The list is always fetched afresh, never answered from a local cache. No system profile is sent: the app does not turn on Sparkle's system profiling, so the question has no box for it and the list's address gets no parameters.
+- **What GitHub therefore learns:** as from any request, the address it comes from and the time; from the user agent, that it is Snow Globe, its version and Sparkle's.
+- **The release notes** come inside the list, as Markdown, under its signature. Sparkle draws them as text in a text view, not in a web view, and makes no request to show them.
+- **What Sparkle keeps on the Mac.** In the app's preferences: `SUHasLaunchedBefore`, set at the first start; `SUEnableAutomaticChecks`, the answer to the question; `SUSendProfileInfo`, always NO; `SULastCheckTime`; `SUSkippedVersion`, `SUSkippedMajorVersion` and `SUSkippedMajorSubreleaseVersion`, after **Skip This Version**; `SUUpdateGroupIdentifier`, a random number made at the first check on the schedule, which Sparkle uses on the Mac to stagger releases rolled out in phases and never sends; `SUInitialFailedFeedSigningValidationDate`, only while a list fails its signature check; and the update window's place, `NSWindow Frame SUUpdateAlert2`. A downloaded image lies in `~/Library/Caches/BUNDLE-ID/org.sparkle-project.Sparkle/`, where BUNDLE-ID is the app's bundle identifier: first in `PersistentDownloads`, then in `Installation`, where the installer opens it and which it removes when it ends. A folder left in either is removed, once it is ten days old, when a later download finishes or a later installation begins.
+
+**Other files.** The app keeps its settings in its own preferences, where Sparkle keeps its own as well. The files named by `--activity-log` and `--window-info` are written only when those options are given.
 
 ## Troubleshooting
 
@@ -401,6 +440,8 @@ Nothing in a distributed notification says who posted it, so none of these can b
 
 **Desktop refraction is asked for after every build.** The app is signed ad hoc. Sign it with your own identity (see Signing). macOS also asks once when a copy signed with another certificate replaces the installed one.
 
+**A copy you built has no Check for Updates… line.** It was built without a build number (see Build) or without the update settings, so it has no updater (see Updates). Built with `CURRENT_PROJECT_VERSION=N`, it has one, and reads the list that `SUFeedURL` names.
+
 **`log show` says "too many arguments".** In zsh, `log` is a built-in command. Use `/usr/bin/log`.
 
 **Speech keeps going after the audio ends.** Store `meter.store(.zero, sessionActive: false)` on completion and on cancel.
@@ -408,3 +449,5 @@ Nothing in a distributed notification says who posted it, so none of these can b
 ## License
 
 Snow Globe is under the [BSD 3-Clause License](LICENSE): Copyright (c) 2026, swryder, and, for what this fork adds, Copyright (c) 2026, Stephen Perry. The license travels inside the app and inside the screen saver.
+
+The app includes Sparkle 2.11.0, which is under its own license: [`LICENSE-Sparkle`](LICENSE-Sparkle), byte for byte Sparkle's `LICENSE` at that version. It travels inside the app as `Contents/Resources/LICENSE-Sparkle`.
