@@ -1667,11 +1667,16 @@ enum RenderValidation {
                     "A reset globe's ripple is \(with.wideRipples())")
     }
 
-    /// A bead's followers, drawn by two globes made alike, one whose bead
-    /// asks for followers and one whose bead does not: the dots lie behind
-    /// the bead within the reach the numbers give, are pale in the dark
-    /// appearance and seen in the light one, are gone with the bead, and
-    /// nothing is drawn when none are asked. The snow is hidden.
+    /// A particle's followers, drawn by two globes made alike, one whose
+    /// particle asks for followers and one whose particle does not, so that
+    /// what differs between their frames is the dots. Behind a bead, a large
+    /// particle and a ring the dots are as many as asked, the same size, and
+    /// the first lies where the numbers put it; they slide without a jump as
+    /// a bead grows into the large particle or opens into the ring; a dot
+    /// still over the particle is not drawn; they are gone with a particle
+    /// that is removed or breaks up; they are pale in the dark appearance and
+    /// seen in the light one; nothing is drawn when none are asked. The snow
+    /// is hidden.
     static func checkFollowers(in output: URL) throws {
         try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
         let width = 600, height = 600
@@ -1683,10 +1688,10 @@ enum RenderValidation {
         func asking(_ count: Int?, form: SnowGlobeContextItem.Form = .bead) -> [SnowGlobeContextItem] {
             [SnowGlobeContextItem(id: "a",hue: blue,form: form,followers: count.map { .init(count: $0,hue: violet) })]
         }
-        func made(dark: Float = 1, _ items: [SnowGlobeContextItem]) throws -> ParticleRenderer {
+        func made(dark: Float = 1, _ items: [SnowGlobeContextItem], seconds: Double = 2.5) throws -> ParticleRenderer {
             let renderer = try ParticleRenderer(initialDark: dark)
             renderer.targetContextItems = items
-            try advance(renderer, 2.5)
+            try advance(renderer, seconds)
             return renderer
         }
         func frame(_ renderer: ParticleRenderer,_ name: String) throws -> [Float] {
@@ -1699,7 +1704,8 @@ enum RenderValidation {
         func change(_ a: [Float],_ b: [Float]) -> [Float] {
             (0..<width*height).map { simd_distance(rgb(a,$0),rgb(b,$0)) }
         }
-        /// Where the bead is drawn and its core radius, as contextCoreRadius takes it at rest.
+        /// Where the particle is drawn, and the core radius of a bead there
+        /// at rest, in which the dots are measured.
         func place(_ renderer: ParticleRenderer) -> (center: SIMD2<Float>, core: Float) {
             let x = renderer.contextBodies.contents().bindMemory(to: ContextBody.self,capacity: ContextParticles.slotCount)[0].position
             let globeRadius = Float(min(width,height))*ParticleRenderer.globeRadiusFraction
@@ -1708,37 +1714,136 @@ enum RenderValidation {
             let core = max(5*2,globeRadius*0.053)*ContextParticles.beadSize*perspective*(0.85+0.25*front)
             return (SIMD2(Float(width)/2+x.x*perspective*globeRadius,Float(height)/2-x.y*perspective*globeRadius),core)
         }
-
-        for count in [2,4] {
-            let with = try made(asking(count)), without = try made(asking(nil))
-            try require(with.followerDots().count == count && without.followerDots().isEmpty,
-                        "\(with.followerDots().count) and \(without.followerDots().count) followers were drawn, not \(count) and 0")
-            let withFrame = try frame(with,"followers-\(count)")
-            let dots = change(withFrame,try frame(without,"followers-\(count)-without"))
-            let bead = place(with)
-            let lit = dots.indices.filter { dots[$0] > 0.02 }
-            let distances = lit.map { simd_distance(point($0),bead.center)/bead.core }
-            let nearest = distances.min() ?? 0, farthest = distances.max() ?? 0
-            let reach = 2.2+1.6*Float(count-1)
-            print("\(count) followers: \(lit.count) pixels lit, from \(nearest) to \(farthest) core radii of the bead (core \(bead.core) px)")
-            try require(lit.count > 20*count,"\(count) followers lit \(lit.count) pixels")
-            try require(nearest > 2.2-0.58*2.5 && farthest < reach+0.58*2.5,
-                        "\(count) followers lie from \(nearest) to \(farthest) core radii from the bead, not within 2.2 to \(reach)")
-            // Pale in the dark appearance: the brightest change is nearly white.
-            let brightest = dots.indices.max { dots[$0] < dots[$1] }!
-            let color = rgb(withFrame,brightest)
-            let paleness = (color.max()-color.min())/max(color.max(),0.0001)
-            print("\(count) followers: the brightest pixel's color \(color), chroma over value \(paleness)")
-            try require(paleness < 0.35,"The followers are not pale: chroma over value \(paleness)")
-
-            // Gone with the bead: it becomes the large particle, in both globes.
-            with.targetContextItems = asking(count,form: .large)
-            without.targetContextItems = asking(nil,form: .large)
-            try advance(with,0.6); try advance(without,0.6)
-            try require(with.followerDots().isEmpty,"Followers are drawn on a particle that is no longer a bead")
-            let after = change(try frame(with,"followers-\(count)-gone"),try frame(without,"followers-\(count)-gone-without")).max()!
-            try require(after == 0,"With its bead gone the followers' globe differs by \(after)")
+        /// The dots in a change: each group of touching pixels lit above a
+        /// third of the brightest, by its weighted center and the pixels lit
+        /// above half its own peak.
+        func dots(_ change: [Float]) -> [(center: SIMD2<Float>, area: Int)] {
+            let threshold = (change.max() ?? 0)/3
+            guard threshold > 0.005 else { return [] }
+            var seen = [Bool](repeating: false,count: change.count)
+            var found: [(center: SIMD2<Float>, area: Int)] = []
+            for start in change.indices where change[start] > threshold && !seen[start] {
+                var stack = [start], group: [Int] = []
+                seen[start] = true
+                while let pixel = stack.popLast() {
+                    group.append(pixel)
+                    let x = pixel%width, y = pixel/width
+                    for (dx,dy) in [(1,0),(-1,0),(0,1),(0,-1)] where (0..<width).contains(x+dx) && (0..<height).contains(y+dy) {
+                        let next = (y+dy)*width+x+dx
+                        if change[next] > threshold && !seen[next] { seen[next] = true; stack.append(next) }
+                    }
+                }
+                let weight = group.reduce(Float(0)) { $0+change[$1] }
+                let center = group.reduce(SIMD2<Float>.zero) { $0+point($1)*change[$1] }/weight
+                let peak = group.map { change[$0] }.max()!
+                found.append((center,group.filter { change[$0] > peak/2 }.count))
+            }
+            return found
         }
+        /// The first dot's distance from the particle's center, in a bead's core radii.
+        func nearest(_ found: [(center: SIMD2<Float>, area: Int)],_ at: (center: SIMD2<Float>, core: Float)) -> Float {
+            found.map { simd_distance($0.center,at.center)/at.core }.min() ?? .infinity
+        }
+
+        // Behind each form: as many dots as asked, the first where the
+        // numbers put it, and the same size behind each.
+        // A large particle's or a ring's own core radius at rest, in a bead's,
+        // stretched along its motion by up to 1.35. By `straight` seconds the
+        // particle has traveled far enough on a stretch of its path that is
+        // nearly straight on the screen, so the dots' distances in a straight
+        // line are close to theirs along the path.
+        let straight = 3.5
+        let largeCore = 1/ContextParticles.beadSize
+        let firstExpected: [SnowGlobeContextItem.Form: ClosedRange<Float>] = [
+            .bead: 2.2...2.2, .large: (largeCore+1.4)...(largeCore*1.35+1.4), .ring: (largeCore+1.4)...(largeCore*1.35+1.4)]
+        var areas: [SnowGlobeContextItem.Form: Float] = [:]
+        for form in [SnowGlobeContextItem.Form.bead, .large, .ring] {
+            for count in [2,3] {
+                let with = try made(asking(count,form: form),seconds: straight),
+                    without = try made(asking(nil,form: form),seconds: straight)
+                try require(with.followerDots().count == count && without.followerDots().isEmpty,
+                            "\(with.followerDots().count) and \(without.followerDots().count) followers were drawn, not \(count) and 0")
+                let withFrame = try frame(with,"followers-\(form)-\(count)")
+                let change = change(withFrame,try frame(without,"followers-\(form)-\(count)-without"))
+                let at = place(with)
+                let found = dots(change)
+                let first = nearest(found,at)
+                let distances = found.map { simd_distance($0.center,at.center)/at.core }.sorted()
+                print("Followers behind a \(form), \(count) asked: \(found.count) dots at \(distances) core radii of a bead (core \(at.core) px), areas \(found.map(\.area))")
+                try require(found.count == count,"Behind a \(form) \(found.count) dots were drawn, not \(count)")
+                // The path curves a little, which brings a dot nearer in a straight line.
+                let expected = firstExpected[form]!
+                try require(first > expected.lowerBound-0.15 && first < expected.upperBound+0.1,
+                            "Behind a \(form) the first dot is \(first) core radii out, not within \(expected)")
+                let gaps = zip(distances.dropFirst(),distances).map { $0-$1 }
+                try require(gaps.allSatisfy { abs($0-1.6) < 0.15 },"Behind a \(form) the dots are \(gaps) apart, not 1.6")
+                areas[form] = Float(found.map(\.area).reduce(0,+))/Float(found.count)
+
+                if form == .bead {
+                    // Pale in the dark appearance: the brightest change is nearly white.
+                    let brightest = change.indices.max { change[$0] < change[$1] }!
+                    let color = rgb(withFrame,brightest)
+                    let paleness = (color.max()-color.min())/max(color.max(),0.0001)
+                    print("\(count) followers: the brightest pixel's color \(color), chroma over value \(paleness)")
+                    try require(paleness < 0.35,"The followers are not pale: chroma over value \(paleness)")
+                }
+            }
+        }
+        print("Followers: a dot's area behind each form, in pixels: \(areas)")
+        try require(areas.values.max()!/areas.values.min()! < 1.3,"The dots are not the same size behind each form: \(areas)")
+
+        // The slide: a bead grows into the large particle, or opens into the
+        // ring, and its dots go out to their new distance a little each frame.
+        for form in [SnowGlobeContextItem.Form.large, .ring] {
+            let with = try made(asking(3),seconds: straight), without = try made(asking(nil),seconds: straight)
+            with.targetContextItems = asking(3,form: form)
+            without.targetContextItems = asking(nil,form: form)
+            var before = dots(change(try frame(with,"followers-slide-\(form)-0"),try frame(without,"followers-slide-\(form)-0-without")))
+            var was = place(with)
+            var firsts = [nearest(before,was)]
+            let step = 1.0/30
+            for index in 1...18 {
+                try advance(with,step); try advance(without,step)
+                let found = dots(change(try frame(with,"followers-slide-\(form)-\(index)"),
+                                        try frame(without,"followers-slide-\(form)-\(index)-without")))
+                let at = place(with)
+                try require(found.count == 3,"As a bead became a \(form), \(found.count) dots showed at frame \(index)")
+                // The dots go with the particle, and slide by at most what the
+                // first dot's distance can change in a step: the bead amount
+                // eases at 10 a second over a change of at most 1.8 core radii.
+                let allowed = simd_distance(at.center,was.center)+at.core*Float(10*step*1.8)+1
+                for dot in found {
+                    let moved = before.map { simd_distance($0.center,dot.center) }.min()!
+                    try require(moved <= allowed,"As a bead became a \(form) a dot moved \(moved) px in a step, more than \(allowed)")
+                }
+                firsts.append(nearest(found,at))
+                before = found
+                was = at
+            }
+            print("Followers as a bead becomes a \(form): the first dot at \(firsts) core radii")
+            let expected = firstExpected[form]!
+            try require(abs(firsts[0]-2.2) < 0.15 && firsts.last! > expected.lowerBound-0.15 && firsts.last! < expected.upperBound+0.1,
+                        "As a bead became a \(form) its first dot went from \(firsts[0]) to \(firsts.last!) core radii")
+        }
+
+        // A dot over the particle is not drawn: a large particle that has
+        // just appeared has traveled less than its edge, so its dots lie on it.
+        let fresh = try made(asking(4,form: .large),seconds: 0.3), freshWithout = try made(asking(nil,form: .large),seconds: 0.3)
+        try require(fresh.followerDots().count == 4,"A particle that has just appeared asked for \(fresh.followerDots().count) followers")
+        let over = change(try frame(fresh,"followers-fresh"),try frame(freshWithout,"followers-fresh-without")).max()!
+        try require(over == 0,"Dots over a particle that has just appeared changed the frame by \(over)")
+
+        // Gone with a particle that is removed, and with one that breaks up.
+        let removed = try made(asking(2,form: .ring)), removedWithout = try made(asking(nil,form: .ring))
+        removed.targetContextItems = []; removedWithout.targetContextItems = []
+        try advance(removed,0.6); try advance(removedWithout,0.6)
+        try require(removed.followerDots().isEmpty,"Followers are drawn for a particle that was removed")
+        let after = change(try frame(removed,"followers-removed"),try frame(removedWithout,"followers-removed-without")).max()!
+        try require(after == 0,"With its particle removed the followers' globe differs by \(after)")
+        let breaking = try made(asking(2,form: .large))
+        breaking.targetContextItems = [SnowGlobeContextItem(id: "a",state: .committed)]
+        try advance(breaking,0.6)
+        try require(breaking.followerDots().isEmpty,"Followers are drawn for a particle that is breaking up")
 
         // None asked: nothing drawn at all.
         let zero = try made(asking(0)), none = try made(asking(nil))

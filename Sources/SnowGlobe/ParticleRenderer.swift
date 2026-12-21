@@ -220,7 +220,7 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     /// The context particles' trails with a ring's middle cleared of its own
     /// trail, used with contextShapesPipeline.
     private let contextShapesTrailPipeline: MTLRenderPipelineState
-    /// The beads' followers, drawn after the context particles while one shows.
+    /// The particles' followers, drawn after the context particles while one shows.
     private let followerPipeline: MTLRenderPipelineState
     /// The flurries' wide ripples, drawn after the followers while one runs.
     private let wideRipplePipeline: MTLRenderPipelineState

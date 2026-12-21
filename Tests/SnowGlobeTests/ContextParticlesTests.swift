@@ -538,31 +538,46 @@ struct ContextParticlesTests {
         #expect(tracker.entries[0].followers == SIMD4(1, 1, 0, 0))
     }
 
-    @Test func followersShowOnlyOnABeadAndGoWithIt() {
+    @Test func followersShowOnAPendingParticleOfAnyFormAndGoWithIt() {
         var tracker = ContextParticles()
         tracker.reconcile([bead("large", .init(count: 2, hue: 0.76), form: .large),
                            bead("ring", .init(count: 2, hue: 0.76), form: .ring),
                            bead("bead", .init(count: 2, hue: 0.76)), bead("leaves", .init(count: 2, hue: 0.76))], now: 0)
         var now = run(&tracker, from: 0, seconds: 1)
-        #expect(tracker.entries.map(\.followers.x) == [0, 0, 1, 1], "Followers showed on a particle that is no bead")
+        #expect(tracker.entries.map(\.followers) == Array(repeating: SIMD4(1, 1, 0, 0), count: 4),
+                "Followers did not show on each form")
 
-        // The bead becomes the large particle that needs you; the other is removed.
+        // The bead becomes the large particle and then the ring, keeping its
+        // followers throughout; the other is removed and its followers go.
         tracker.reconcile([bead("bead", .init(count: 2, hue: 0.10), form: .large)], now: now)
         #expect(tracker.entries.first { $0.id == "leaves" }?.phase == .removing)
         now = run(&tracker, from: now, seconds: 0.25)
-        let fading = tracker.entries.first { $0.id == "bead" }!
-        #expect(abs(fading.followers.x - 0.5) < 0.02, "\(fading.followers)")
-        #expect(fading.followerHue == 0.10, "The hue last asked is the one kept")
-        now = run(&tracker, from: now, seconds: 0.26)
-        #expect(tracker.entries.first { $0.id == "bead" }!.followers == .zero)
+        let leaving = tracker.entries.first { $0.id == "leaves" }
+        #expect(leaving == nil || leaving!.followers.x < 0.6, "\(String(describing: leaving?.followers))")
+        let grown = tracker.entries.first { $0.id == "bead" }!
+        #expect(grown.followers == SIMD4(1, 1, 0, 0) && grown.followerHue == 0.10, "\(grown.followers)")
+        tracker.reconcile([bead("bead", .init(count: 2, hue: 0.10), form: .ring)], now: now)
+        now = run(&tracker, from: now, seconds: 0.6)
+        #expect(tracker.entries.map(\.id) == ["bead"])
+        #expect(tracker.entries[0].followers == SIMD4(1, 1, 0, 0))
 
-        // A bead that is committed breaks up, and its followers go too.
-        var breaking = ContextParticles()
-        breaking.reconcile([bead("a", .init(count: 1, hue: 0.76))], now: 0)
-        now = run(&breaking, from: 0, seconds: 1)
-        breaking.reconcile([SnowGlobeContextItem(id: "a", state: .committed)], now: now)
-        now = run(&breaking, from: now, seconds: 0.51)
-        #expect(breaking.entries.allSatisfy { $0.followers == .zero })
+        // Removed, the particle's followers go in half a second.
+        tracker.reconcile([], now: now)
+        now = run(&tracker, from: now, seconds: 0.25)
+        if let fading = tracker.entries.first {
+            #expect(fading.followers.x < 0.6 && fading.followerHue == 0.10, "\(fading.followers)")
+        }
+
+        // A particle of any form that is committed breaks up, and its followers go too.
+        for form in [SnowGlobeContextItem.Form.bead, .large, .ring] {
+            var breaking = ContextParticles()
+            breaking.reconcile([bead("a", .init(count: 1, hue: 0.76), form: form)], now: 0)
+            now = run(&breaking, from: 0, seconds: 1)
+            #expect(breaking.entries[0].followers.x == 1)
+            breaking.reconcile([SnowGlobeContextItem(id: "a", state: .committed)], now: now)
+            now = run(&breaking, from: now, seconds: 0.51)
+            #expect(breaking.entries.allSatisfy { $0.followers == .zero }, "\(form)")
+        }
     }
 
     @Test func nothingNewIsKeptWhenNoFollowersAreAsked() {

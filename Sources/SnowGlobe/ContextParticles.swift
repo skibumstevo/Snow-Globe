@@ -52,16 +52,18 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
     /// it, so the same particle changes size and color together; a particle
     /// that is breaking up or fading keeps the form it had.
     public var form: Form
-    /// Small dots strung out behind a pending bead along the path it has
+    /// Small dots strung out behind a pending particle along the path it has
     /// just traveled, evenly spaced, one for each of `count`: a sign that
     /// shows by shape as well as by color. `nil`, the default, gives it none;
-    /// so do a count of 0 or less and a hue that is not finite. Only a bead
-    /// has followers: they show while the item is pending with
-    /// `form: .bead`, and as the particle changes form, breaks up or fades
-    /// they fade with it. Each dot comes and goes over half a second.
+    /// so do a count of 0 or less and a hue that is not finite. They follow
+    /// a particle of any form, at the same size and spacing behind each,
+    /// the first clear of the particle's edge, and as the particle changes
+    /// form they slide to their new distance. They show while the item is
+    /// pending and fade as the particle breaks up or fades. Each dot comes
+    /// and goes over half a second.
     public var followers: Followers?
 
-    /// The dots that follow a bead.
+    /// The dots that follow a particle.
     public struct Followers: Hashable, Sendable {
         /// How many dots. The globe draws up to `maxCount`; a larger count
         /// shows as that many.
@@ -70,7 +72,7 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
         /// pale shade of it, nearly white.
         public var hue: Float
 
-        /// The most dots drawn behind one bead.
+        /// The most dots drawn behind one particle.
         public static let maxCount = 4
 
         public init(count: Int, hue: Float) {
@@ -201,8 +203,8 @@ struct ContextParticles {
         var askedFollowers = 0
         var followerHue: Float = 0
         /// How much each of the four followers shows, 0 to 1: moved toward 1
-        /// over `followerFade` while the particle is pending, asked to be a
-        /// bead and the follower is among those asked for, else toward 0.
+        /// over `followerFade` while the particle is pending and the follower
+        /// is among those asked for, else toward 0.
         var followers = SIMD4<Float>.zero
     }
 
@@ -349,8 +351,8 @@ struct ContextParticles {
             entries[index].rippleAmount = Self.eased(entries[index].rippleAmount, toward: ripple, by: 1-exp(-dt*8))
             // Each follower comes and goes linearly, over followerFade, and is
             // taken to where it is going once within amountSnap of it.
-            let bead = entries[index].phase == .holding && entries[index].askedForm == .bead
-            let shown = SIMD4<Float>(0, 1, 2, 3) .< SIMD4(repeating: Float(bead ? entries[index].askedFollowers : 0))
+            let pending = entries[index].phase == .holding
+            let shown = SIMD4<Float>(0, 1, 2, 3) .< SIMD4(repeating: Float(pending ? entries[index].askedFollowers : 0))
             let followers = SIMD4<Float>(repeating: 0).replacing(with: 1, where: shown)
             let step = dt/Self.followerFade
             var next = simd_clamp(followers, entries[index].followers-step, entries[index].followers+step)
