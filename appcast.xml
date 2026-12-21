@@ -7,6 +7,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Snow Globe</title>
         <sparkle:bundleIdentifier>com.skibumstevo.SnowGlobe</sparkle:bundleIdentifier>
         <item>
+            <title>1.5.0</title>
+            <pubDate>Sun, 20 Dec 2026 19:33:46 -0800</pubDate>
+            <link>https://github.com/skibumstevo/Snow-Globe</link>
+            <sparkle:version>35</sparkle:version>
+            <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[Snow Globe 1.5.0 gives every sign a shape, and offers the screen saver in a new welcome.
+
+- **Every sign now has a shape.** With Differentiate without color on, the two signs that still depended on color get one: the moment after a change, and sub-agents at work.
+- **One wide ripple after a change.** When a session starts work, comes to need you or finishes, one thin ring leaves its particle and widens once. When several sessions change at once, or the session has no place on the globe, the ring leaves the middle.
+- **Trailing dots for sub-agents.** A session's sub-agents at work are small dots strung out behind its particle, one for each, up to four. They stay with the session when it needs you or has finished.
+- **With the switch off, nothing changes.** The flecks of color and the violet in the rings stay as they are, with the switch and without.
+- **The welcome has four cards,** in a smaller window: what Snow Globe does, the gestures, what the globe shows, and a few options.
+- **The screen saver is offered in the welcome.** Its last card has an Install button, and says where to choose the screen saver once it is installed. Welcome to Snow Globe in the globe's menu opens the welcome at any time.
+- **If you use the screen saver,** Snow Globe asks once after this update whether to update it as well. Until it is updated it shows its calm cloud.
+]]></description>
+            <enclosure url="https://github.com/skibumstevo/Snow-Globe/releases/download/1.5.0/Snow-Globe-1.5.0.dmg" length="7651361" type="application/octet-stream" sparkle:edSignature="N/E+tZIhmhmeTTgFbbcyHbAOHlb28rTNt7umTGTP960hPy1QN1EcBdORuccU0ifp0QMSVBOmqHSN3uFwhptKAQ=="/>
+        </item>
+        <item>
             <title>1.4.0</title>
             <pubDate>Sun, 20 Dec 2026 16:14:49 -0800</pubDate>
             <link>https://github.com/skibumstevo/Snow-Globe</link>
@@ -89,6 +108,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: e2bNN/rRRzPd5GlsgeqUDdaVcs4WDT3zbjIxUvkrw7uW6voi1UjtrnUXu+4U6HzJVhKdlRn5xy6fzNnQy7R1Bg==
-length: 8033
+edSignature: anFapblj+nmI1+qOY+rY+BwHafmhzu9hWJey1bEkE4VVxWSsEcPaIqBtkBrSpBpbXf9ivCvbAAQoMZUrQXD1BA==
+length: 10152
 -->
