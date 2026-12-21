@@ -363,7 +363,7 @@ enum WelcomeSwitch {
     /// The line under the switch's name.
     var words: String {
         switch self {
-        case .differentiateWithoutColor: return "Adds shapes: a ripple for Needs you, an open ring for Finished."
+        case .differentiateWithoutColor: return "Adds shapes to the signs above, so that none depends on color."
         case .openAtLogin: return "Starts Snow Globe when you log in, so the globe is always there."
         case .menuBarIcon: return "Adds a snowflake to the menu bar, with the globe's menu."
         }
@@ -521,30 +521,32 @@ private struct RightNowLine: View {
 
 // MARK: - The key
 
-/// One line of the key: what is seen, and what it means.
-private enum KeyRow: CaseIterable, Identifiable {
-    case working, needsYou, finished, moreSnow, flecks, subAgents
+/// One line of the key: what is seen, and what it means. The last two say
+/// what the snow shows after a change and while sub-agents work, which
+/// differ with Differentiate without color.
+enum KeyRow: CaseIterable, Identifiable {
+    case working, needsYou, finished, moreSnow, change, subAgents
     var id: Self { self }
 
-    var name: String {
+    func name(differentiatingWithoutColor shaped: Bool) -> String {
         switch self {
         case .working: return Sign.working.name
         case .needsYou: return Sign.needsYou.name
         case .finished: return Sign.finished.name
         case .moreSnow: return "More snow"
-        case .flecks: return "Flecks of color"
-        case .subAgents: return "Violet in the rings"
+        case .change: return shaped ? "A wide ripple" : "Flecks of color"
+        case .subAgents: return shaped ? "A bead with dots" : "Violet in the rings"
         }
     }
 
-    var meaning: String {
+    func meaning(differentiatingWithoutColor shaped: Bool) -> String {
         switch self {
         case .working: return "a session is at work"
         case .needsYou: return "a session is waiting for you"
         case .finished: return "a session is done"
         case .moreSnow: return "Claude is working harder"
-        case .flecks: return "something just changed"
-        case .subAgents: return "sub-agents are at work"
+        case .change: return "something just changed"
+        case .subAgents: return shaped ? "its sub-agents are at work" : "sub-agents are at work"
         }
     }
 }
@@ -557,16 +559,18 @@ private struct KeyRowView: View {
     private let box: CGFloat = 18, nameWidth: CGFloat = 118
 
     var body: some View {
+        let name = row.name(differentiatingWithoutColor: differentiatesWithoutColor)
+        let meaning = row.meaning(differentiatingWithoutColor: differentiatesWithoutColor)
         HStack(spacing: 8) {
             glyph.frame(width: box, height: box)
-            Text(row.name).font(.system(size: 13, weight: .medium)).foregroundStyle(look.foreground)
+            Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(look.foreground)
                 .frame(width: nameWidth, alignment: .leading)
-            Text(row.meaning).font(.system(size: 13)).foregroundStyle(look.words)
+            Text(meaning).font(.system(size: 13)).foregroundStyle(look.words)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(row.name), \(row.meaning)")
+        .accessibilityLabel("\(name), \(meaning)")
     }
 
     @ViewBuilder private var glyph: some View {
@@ -574,16 +578,21 @@ private struct KeyRowView: View {
         case .working: SignGlyph(sign: .working, differentiatesWithoutColor: differentiatesWithoutColor, box: box)
         case .needsYou: SignGlyph(sign: .needsYou, differentiatesWithoutColor: differentiatesWithoutColor, box: box)
         case .finished: SignGlyph(sign: .finished, differentiatesWithoutColor: differentiatesWithoutColor, box: box)
-        case .moreSnow, .flecks, .subAgents: SnowGlyph(row: row, look: look, box: box)
+        case .moreSnow, .change, .subAgents:
+            SnowGlyph(row: row, differentiatesWithoutColor: differentiatesWithoutColor, look: look, box: box)
         }
     }
 }
 
 /// The signs that are part of the snow, drawn still in a square box as
 /// SignGlyph draws a session's: grains of snow; grains with flecks of the
-/// three signs' colors; a ring of snow with an arc of the sub-agents' violet.
+/// three signs' colors, and differentiating without color one thin ring
+/// among them; a ring of snow with an arc of the sub-agents' violet, or
+/// differentiating without color a working bead with three pale violet dots
+/// trailing it.
 private struct SnowGlyph: View {
     let row: KeyRow
+    let differentiatesWithoutColor: Bool
     let look: WelcomeLook
     let box: CGFloat
 
@@ -603,12 +612,35 @@ private struct SnowGlyph: View {
                     (0.30, 0.55, 1.0), (0.58, 0.48, 0.8), (0.16, 0.80, 0.8), (0.48, 0.78, 1.0), (0.78, 0.82, 0.9),
                 ]
                 for (x, y, r) in grains { grain(x, y, r, look.grain.opacity(0.85)) }
-            case .flecks:
+            case .change:
+                // Differentiating without color, the grains draw in a little
+                // to leave room for the ring around them.
+                func at(_ v: CGFloat) -> CGFloat { differentiatesWithoutColor ? 0.5 + (v - 0.5) * 0.82 : v }
                 let grains: [(CGFloat, CGFloat)] = [(0.20, 0.28), (0.66, 0.20), (0.40, 0.56), (0.84, 0.62), (0.18, 0.80), (0.62, 0.84)]
-                for (x, y) in grains { grain(x, y, 0.85, look.grain.opacity(0.8)) }
-                grain(0.42, 0.22, 1.15, Sign.needsYou.color(dark: look.dark))
-                grain(0.80, 0.38, 1.15, Sign.finished.color(dark: look.dark))
-                grain(0.36, 0.80, 1.15, Sign.working.color(dark: look.dark))
+                for (x, y) in grains { grain(at(x), at(y), 0.85, look.grain.opacity(0.8)) }
+                grain(at(0.42), at(0.22), 1.15, Sign.needsYou.color(dark: look.dark))
+                grain(at(0.80), at(0.38), 1.15, Sign.finished.color(dark: look.dark))
+                grain(at(0.36), at(0.80), 1.15, Sign.working.color(dark: look.dark))
+                if differentiatesWithoutColor {
+                    // As thin and as wide as the ripple of SignGlyph's needs-you sign.
+                    let radius = s * 0.46
+                    context.stroke(Path(ellipseIn: CGRect(x: s / 2 - radius, y: s / 2 - radius, width: 2 * radius, height: 2 * radius)),
+                                   with: .color(look.grain.opacity(0.9)), lineWidth: max(1, s / 16))
+                }
+            case .subAgents where differentiatesWithoutColor:
+                // A working bead, as SignGlyph draws one, and behind it three
+                // dots on the way it came, as the globe spaces them.
+                let core = s * 0.27 * 0.55
+                let bead = CGPoint(x: s * 0.76, y: s * 0.26)
+                let back = CGVector(dx: -0.78, dy: 0.63)
+                let dot = Color(hue: Double(ClaudeLook.helpersHue), saturation: look.dark ? 0.28 : 0.5,
+                                brightness: look.dark ? 1.0 : 0.62)
+                for distance in [2.2, 3.8, 5.4] as [CGFloat] {
+                    grain((bead.x + back.dx * core * distance) / s, (bead.y + back.dy * core * distance) / s,
+                          0.58 * core * 18 / s, dot)
+                }
+                context.fill(Path(ellipseIn: CGRect(x: bead.x - core, y: bead.y - core, width: 2 * core, height: 2 * core)),
+                             with: .color(Sign.working.color(dark: look.dark)))
             default:
                 let center = CGPoint(x: s / 2, y: s / 2), radius = s * 0.36
                 let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))

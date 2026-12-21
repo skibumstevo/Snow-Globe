@@ -355,35 +355,79 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(icons.place, .both)
     }
 
+    // MARK: The key
+
+    /// The key's last two rows say what the snow shows after a change and
+    /// while sub-agents work, in the mode in force; the first four are the
+    /// same in both.
+    func testTheKeysLastRowsFollowTheSwitch() {
+        func rows(_ shaped: Bool) -> [String] {
+            KeyRow.allCases.map { "\($0.name(differentiatingWithoutColor: shaped)): \($0.meaning(differentiatingWithoutColor: shaped))" }
+        }
+        let common = ["Working: a session is at work", "Needs you: a session is waiting for you",
+                      "Finished: a session is done", "More snow: Claude is working harder"]
+        XCTAssertEqual(rows(false), common + ["Flecks of color: something just changed", "Violet in the rings: sub-agents are at work"])
+        XCTAssertEqual(rows(true), common + ["A wide ripple: something just changed", "A bead with dots: its sub-agents are at work"])
+    }
+
+    /// The width of `text` on one line, as SwiftUI sets it off screen.
+    private func lineWidth(_ text: Text) -> CGFloat {
+        let host = NSHostingView(rootView: text.fixedSize())
+        XCTAssertNil(host.window)
+        return host.fittingSize.width
+    }
+
+    /// Every name of the key fits the names' column (118 points) in either
+    /// mode, and the line under Differentiate without color stands on one
+    /// line beside its switch.
+    func testTheKeysNamesFitTheirColumnAndTheSwitchsLineIsOneLine() {
+        for shaped in [false, true] {
+            for row in KeyRow.allCases {
+                let name = row.name(differentiatingWithoutColor: shaped)
+                XCTAssertLessThanOrEqual(lineWidth(Text(name).font(.system(size: 13, weight: .medium))), 118, name)
+            }
+        }
+        let toggle = NSHostingView(rootView: Toggle("", isOn: .constant(true)).toggleStyle(.switch).controlSize(.small)
+            .labelsHidden().fixedSize())
+        let room = Welcome.width - 2 * 24 - 12 - toggle.fittingSize.width
+        let words = WelcomeSwitch.differentiateWithoutColor.words
+        XCTAssertLessThanOrEqual(lineWidth(Text(words).font(.system(size: 11))), room, words)
+    }
+
     // MARK: One height
 
-    private func pages(_ pager: WelcomePager, login: OpenAtLogin, dark: Bool = true) -> some View {
+    private func pages(_ pager: WelcomePager, login: OpenAtLogin, dark: Bool = true, shaped: Bool = false) -> some View {
         let model = DemoModel(source: .claude, claude: ClaudeActivityMonitor(source: FakeSource()), defaults: nil, mirror: nil)
+        model.differentiatesWithoutColor = shaped
         return WelcomePages(model: model, pager: pager, login: login, icons: IconPlaceChoice(defaults: nil), done: {})
             .environment(\.colorScheme, dark ? .dark : .light)
     }
 
     /// Measured off screen, the three pages are one height and the welcome's
-    /// width, in either appearance and with Open at login waiting for
-    /// approval or not, so the window does not jump from page to page.
+    /// width, in either appearance, with Open at login waiting for approval
+    /// or not, and with Differentiate without color on or off (its key
+    /// changes words), so the window does not jump from page to page or as
+    /// the switch is flipped.
     func testThePagesAreOneHeight() throws {
         for dark in [true, false] {
             for waiting in [false, true] {
-                let pager = WelcomePager(defaults: try scratchDefaults())
-                let fake = FakeLoginItem()
-                let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
-                if waiting { fake.needsApproval = true; login.set(true) }
-                let host = NSHostingView(rootView: pages(pager, login: login, dark: dark))
                 var heights: [CGFloat] = []
-                for page in 1...3 {
-                    pager.turn(to: page)
-                    host.layoutSubtreeIfNeeded()
-                    heights.append(host.fittingSize.height)
+                for shaped in [false, true] {
+                    let pager = WelcomePager(defaults: try scratchDefaults())
+                    let fake = FakeLoginItem()
+                    let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
+                    if waiting { fake.needsApproval = true; login.set(true) }
+                    let host = NSHostingView(rootView: pages(pager, login: login, dark: dark, shaped: shaped))
+                    for page in 1...3 {
+                        pager.turn(to: page)
+                        host.layoutSubtreeIfNeeded()
+                        heights.append(host.fittingSize.height)
+                    }
+                    XCTAssertNil(host.window)
+                    XCTAssertEqual(host.fittingSize.width, Welcome.width)
                 }
-                XCTAssertNil(host.window)
                 XCTAssertEqual(Set(heights).count, 1, "Heights \(heights), dark \(dark), waiting \(waiting)")
                 XCTAssertGreaterThan(heights[0], 300)
-                XCTAssertEqual(host.fittingSize.width, Welcome.width)
             }
         }
     }
