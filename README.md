@@ -34,7 +34,7 @@ The snow stays white, so that color always means something. Flecks of it take a 
 2. Drag Snow Globe to Applications and start it from there.
 3. The globe floats on your desktop and follows Claude Code by itself. A short welcome says what it shows and how to move and size it.
 
-<p align="center"><img src="docs/images/welcome.png" width="480" alt="The welcome's first page."></p>
+<p align="center"><img src="docs/images/welcome.png" width="460" alt="The welcome's first page."></p>
 
 ## Also in the box
 
