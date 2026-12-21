@@ -1,8 +1,8 @@
-// The welcome: three pages in one window. A welcome in words: what Snow
+// The welcome: four cards in one window. A welcome in words: what Snow
 // Globe does, what it follows right now, where everything else is (the
 // globe's menu, on a right-click) and what it reads; how to move and size the
-// globe and open its menu; and what the globe shows, with three switches,
-// Differentiate without color, Open at login and Menu bar icon. It opens by
+// globe; what the globe shows, with Differentiate without color; and a few
+// options: Open at login and Menu bar icon. It opens by
 // itself at a first launch, in the middle of the screen with the floating
 // globe to its right; after a quit while it was open, at the page it was on,
 // beside the globe; and from the app's menu at any time.
@@ -13,7 +13,7 @@ import SwiftUI
 /// The welcome's words that change, and its place on screen.
 enum Welcome {
     /// The window's width, in points.
-    static let width: CGFloat = 480
+    static let width: CGFloat = 460
     /// The room between the window and the floating globe, in points.
     static let gap: CGFloat = 24
 
@@ -82,7 +82,7 @@ enum Welcome {
 final class WelcomePager: ObservableObject {
     /// The key of the remembered page in the defaults.
     nonisolated static let key = "WelcomePage"
-    nonisolated static let pageCount = 3
+    nonisolated static let pageCount = 4
 
     /// The page shown.
     @Published private(set) var page = 1
@@ -150,8 +150,9 @@ final class WelcomeWindow: NSWindow, NSWindowDelegate {
 
 // MARK: - The pages
 
-/// The welcome's three pages, all one height, with the page dots, Back, and
-/// Continue or Done. Its colors follow the appearance it is shown in.
+/// The welcome's four cards, all one height (the tallest card's), with the
+/// page dots, Back, and Continue or Done. Its colors follow the appearance it
+/// is shown in.
 struct WelcomePages: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var pager: WelcomePager
@@ -200,7 +201,8 @@ struct WelcomePages: View {
         switch page {
         case 1: WelcomeWords(model: model, look: look)
         case 2: MoveItSizeIt(look: look)
-        default: WhatItShows(model: model, login: login, icons: icons, look: look)
+        case 3: WhatItShows(model: model, login: login, icons: icons, look: look)
+        default: AFewOptions(model: model, login: login, icons: icons, look: look)
         }
     }
 }
@@ -260,7 +262,7 @@ private struct PageTitle: View {
     }
 }
 
-/// Page 1: a welcome in words. What Snow Globe does, what it follows right
+/// Card 1: a welcome in words. What Snow Globe does, what it follows right
 /// now, where everything else is (the globe's menu), and what it reads.
 private struct WelcomeWords: View {
     @ObservedObject var model: DemoModel
@@ -273,8 +275,9 @@ private struct WelcomeWords: View {
                 .font(.system(size: 13)).foregroundStyle(look.words)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
+            RightNowLine(claude: model.claude, isFollowing: model.monitor != nil, look: look)
+                .padding(.top, 22)
             VStack(alignment: .leading, spacing: 22) {
-                RightNowLine(claude: model.claude, isFollowing: model.monitor != nil, look: look)
                 SymbolRow(symbol: "contextualmenu.and.cursorarrow", name: "Right-click the globe",
                           words: "Everything else is in the globe's menu: the controls, this welcome again, and Quit.",
                           look: look)
@@ -282,13 +285,17 @@ private struct WelcomeWords: View {
                           words: "Snow Globe sees which Claude Code sessions are open on this Mac and whether they are working. It never reads your conversations, and none of this leaves your Mac.",
                           look: look)
             }
+            .padding(.leading, Self.entriesIndent)
             .padding(.top, 22)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// How much further in than the title the two entries stand, in points.
+    static let entriesIndent: CGFloat = 16
 }
 
-/// A row of page 1: a quiet symbol in a column of its own, and beside it a
+/// An entry of card 1: a quiet symbol in a column of its own, and beside it a
 /// name with its words under it.
 private struct SymbolRow: View {
     let symbol: String
@@ -313,8 +320,8 @@ private struct SymbolRow: View {
     }
 }
 
-/// Page 2: the four gestures, two by two, in the middle of the room under
-/// the title. Two to a row leaves each caption room for two lines at most.
+/// Card 2: the three gestures side by side, in the middle of the room under
+/// the title. The menu's right-click is on card 1.
 private struct MoveItSizeIt: View {
     let look: WelcomeLook
 
@@ -322,21 +329,19 @@ private struct MoveItSizeIt: View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle(text: "Move it, size it", look: look)
             VStack(spacing: 22) {
-                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                    ForEach([[GlobeGesture.drag, .resize], [.doubleClick, .menu]], id: \.self) { row in
-                        GridRow(alignment: .top) {
-                            ForEach(row) { gesture in
-                                VStack(spacing: 6) {
-                                    GestureDrawing(gesture: gesture, look: look, size: 88).accessibilityHidden(true)
-                                    Text(gesture.words)
-                                        .font(.system(size: 12)).foregroundStyle(look.words)
-                                        .multilineTextAlignment(.center)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .accessibilityElement(children: .combine)
-                            }
+                HStack(alignment: .top, spacing: GlobeGesture.spacing) {
+                    ForEach(GlobeGesture.allCases) { gesture in
+                        VStack(spacing: 8) {
+                            GestureDrawing(gesture: gesture, look: look, size: GlobeGesture.drawingSide)
+                                .accessibilityHidden(true)
+                            Text(gesture.caption)
+                                .font(.system(size: GlobeGesture.captionSize)).foregroundStyle(look.words)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityLabel(gesture.words)
                         }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 Text("Try them now. The globe is right there.")
@@ -348,7 +353,7 @@ private struct MoveItSizeIt: View {
     }
 }
 
-/// The switches of page 3, under the key.
+/// The welcome's switches: one under the key, two among the options.
 enum WelcomeSwitch {
     case differentiateWithoutColor, openAtLogin, menuBarIcon
 
@@ -392,7 +397,8 @@ enum WelcomeSwitch {
     }
 }
 
-/// Page 3: the key of what the globe shows, and under it the three switches.
+/// Card 3: the key of what the globe shows, and under it Differentiate
+/// without color.
 private struct WhatItShows: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var login: OpenAtLogin
@@ -408,9 +414,30 @@ private struct WhatItShows: View {
                 }
             }
             .padding(.top, 14)
-            switchRow(.differentiateWithoutColor).padding(.top, 16)
+            SwitchRow(kind: .differentiateWithoutColor, model: model, login: login, icons: icons, look: look)
+                .padding(.top, 16)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Card 4: Open at login, with the lines that can come under it, and Menu
+/// bar icon. Even with the line on waiting for approval showing, it is
+/// shorter than card 1, so that the window's height stays alone.
+private struct AFewOptions: View {
+    @ObservedObject var model: DemoModel
+    @ObservedObject var login: OpenAtLogin
+    @ObservedObject var icons: IconPlaceChoice
+    let look: WelcomeLook
+
+    /// The room above each row after the first, in points.
+    static let rowGap: CGFloat = 20
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitle(text: "A few options", look: look)
             VStack(alignment: .leading, spacing: 6) {
-                switchRow(.openAtLogin)
+                SwitchRow(kind: .openAtLogin, model: model, login: login, icons: icons, look: look)
                 if let error = login.error {
                     Text(error).font(.system(size: 11)).foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
@@ -424,15 +451,24 @@ private struct WhatItShows: View {
                     }
                 }
             }
-            .padding(.top, 18)
-            switchRow(.menuBarIcon).padding(.top, 18)
+            .padding(.top, 14)
+            SwitchRow(kind: .menuBarIcon, model: model, login: login, icons: icons, look: look)
+                .padding(.top, AFewOptions.rowGap)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    /// `kind`'s row: its name with its words under it, and its switch at the
-    /// right end, beside both.
-    private func switchRow(_ kind: WelcomeSwitch) -> some View {
+/// `kind`'s row: its name with its words under it, and its switch at the
+/// right end, beside both.
+private struct SwitchRow: View {
+    let kind: WelcomeSwitch
+    @ObservedObject var model: DemoModel
+    @ObservedObject var login: OpenAtLogin
+    @ObservedObject var icons: IconPlaceChoice
+    let look: WelcomeLook
+
+    var body: some View {
         OptionRow(name: kind.name, look: look) {
             OptionLine(text: kind.words, look: look)
         } control: {
@@ -444,9 +480,9 @@ private struct WhatItShows: View {
     }
 }
 
-/// A row of page 3: the name with what it does under it, one block, and the
-/// control at the right end, centered on the block's height, so that it is
-/// plainly the block's.
+/// A row of cards 3 and 4: the name with what it does under it, one block,
+/// and the control at the right end, centered on the block's height, so that
+/// it is plainly the block's.
 private struct OptionRow<Below: View, Control: View>: View {
     let name: String
     let look: WelcomeLook
@@ -454,12 +490,12 @@ private struct OptionRow<Below: View, Control: View>: View {
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(look.foreground)
                 below
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 12)
             control
         }
     }
@@ -535,7 +571,7 @@ enum KeyRow: CaseIterable, Identifiable {
         case .finished: return Sign.finished.name
         case .moreSnow: return "More snow"
         case .change: return shaped ? "A wide ripple" : "Flecks of color"
-        case .subAgents: return shaped ? "A bead with dots" : "Violet in the rings"
+        case .subAgents: return shaped ? "Trailing dots" : "Violet in the rings"
         }
     }
 
@@ -546,7 +582,7 @@ enum KeyRow: CaseIterable, Identifiable {
         case .finished: return "a session is done"
         case .moreSnow: return "Claude is working harder"
         case .change: return "something just changed"
-        case .subAgents: return shaped ? "its sub-agents are at work" : "sub-agents are at work"
+        case .subAgents: return shaped ? "a session's sub-agents are at work" : "sub-agents are at work"
         }
     }
 }
@@ -658,17 +694,31 @@ private struct SnowGlyph: View {
 
 // MARK: - The gestures
 
-/// The floating globe's gestures.
-private enum GlobeGesture: Identifiable {
-    case drag, resize, doubleClick, menu
+/// The floating globe's gestures, as card 2 shows them side by side.
+enum GlobeGesture: CaseIterable, Identifiable {
+    case drag, resize, doubleClick
     var id: Self { self }
 
+    /// The drawings' side, the room between their columns and the captions'
+    /// size, in points.
+    static let drawingSide: CGFloat = 100, spacing: CGFloat = 16, captionSize: CGFloat = 12
+
+    /// What the gesture does, as one sentence (what VoiceOver reads).
     var words: String {
         switch self {
         case .drag: return "Drag to move"
         case .resize: return "Scroll or pinch to resize"
-        case .doubleClick: return "Double-click for full size, again to go back"
-        case .menu: return "Right-click for the menu"
+        case .doubleClick: return "Double-click for full size and back"
+        }
+    }
+
+    /// The words as the caption under the drawing shows them, broken where
+    /// two lines read best in the drawing's column.
+    var caption: String {
+        switch self {
+        case .drag: return words
+        case .resize: return "Scroll or pinch\nto resize"
+        case .doubleClick: return "Double-click for\nfull size and back"
         }
     }
 }
@@ -688,19 +738,6 @@ private struct GestureDrawing: View {
             .overlay(Circle().strokeBorder(look.tint.opacity(dashed ? 0.45 : 0.6),
                                            style: StrokeStyle(lineWidth: 1.2, dash: dashed ? [3, 3] : [])))
             .frame(width: side, height: side)
-    }
-
-    /// A menu opened at the pointer: a panel with three lines in it.
-    private func menu(_ s: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: s * 0.07) {
-            ForEach([0.26, 0.20, 0.24], id: \.self) { width in
-                Capsule().fill(look.foreground.opacity(0.55)).frame(width: s * width, height: s * 0.03)
-            }
-        }
-        .padding(s * 0.06)
-        .frame(width: s * 0.38, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: s * 0.04).fill(look.background))
-        .overlay(RoundedRectangle(cornerRadius: s * 0.04).strokeBorder(look.foreground.opacity(0.4), lineWidth: 1))
     }
 
     private func symbol(_ name: String, _ points: CGFloat, _ color: Color, weight: Font.Weight = .regular) -> some View {
@@ -726,10 +763,6 @@ private struct GestureDrawing: View {
                 globe(s * 0.46)
                 symbol("arrow.up.left.and.arrow.down.right", s * 0.62, look.foreground.opacity(0.45), weight: .light)
                 symbol("cursorarrow.click.2", s * 0.26, look.foreground).offset(x: s * 0.06, y: s * 0.04)
-            case .menu:
-                globe(s * 0.56).offset(x: -s * 0.17, y: -s * 0.08)
-                menu(s).offset(x: s * 0.24, y: s * 0.15)
-                symbol("cursorarrow", s * 0.2, look.foreground).offset(x: s * 0.07, y: s * 0.01)
             }
         }
         .frame(width: s, height: s)

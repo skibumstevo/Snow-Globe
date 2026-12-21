@@ -2,10 +2,9 @@ import SwiftUI
 import XCTest
 @testable import SnowGlobe
 
-/// The welcome: its pages, the page remembered while it is open, the
-/// switches of its last page, its line about what the globe follows, and
-/// where its window opens. Nothing here puts a window on screen or registers
-/// a login item.
+/// The welcome: its four cards, the page remembered while it is open, its
+/// switches, its line about what the globe follows, and where its window
+/// opens. Nothing here puts a window on screen or registers a login item.
 @MainActor
 final class WelcomeTests: XCTestCase {
     private func model(_ chosen: ActivitySource, claude: FakeSource) -> DemoModel {
@@ -40,8 +39,9 @@ final class WelcomeTests: XCTestCase {
     /// A screen of 1512 by 982 points, the menu bar's 33 off the top of its
     /// visible frame.
     private let visible = NSRect(x: 0, y: 0, width: 1512, height: 949)
-    /// A window of 480 by 663 points.
-    private let card = NSSize(width: 480, height: 663)
+    /// A window of the welcome's width, 663 points high (taller than the
+    /// short screen below).
+    private let card = NSSize(width: Welcome.width, height: 663)
 
     private func frame(_ globe: NSRect?, in visible: NSRect? = nil, card: NSSize? = nil,
                        file: StaticString = #filePath, line: UInt = #line) -> NSRect {
@@ -57,23 +57,23 @@ final class WelcomeTests: XCTestCase {
     func testWithRoomOnTheLeftTheWelcomeStandsToTheGlobesLeft() {
         let globe = NSRect(x: 896, y: 325, width: 300, height: 300)
         let card = frame(globe)
-        XCTAssertEqual(card, NSRect(x: 896 - 24 - 480, y: 475 - 331.5, width: 480, height: 663))
+        XCTAssertEqual(card, NSRect(x: 896 - 24 - 460, y: 475 - 331.5, width: 460, height: 663))
         XCTAssertEqual(card.midY, globe.midY)
         XCTAssertEqual(globe.minX - card.maxX, 24)
-        XCTAssertEqual(frame(NSRect(x: 504, y: 325, width: 300, height: 300)).minX, 0, "Just room on the left")
+        XCTAssertEqual(frame(NSRect(x: 484, y: 325, width: 300, height: 300)).minX, 0, "Just room on the left")
     }
 
     func testWithRoomOnlyOnTheRightTheWelcomeStandsToTheGlobesRight() {
         let globe = NSRect(x: 100, y: 325, width: 300, height: 300)
         let card = frame(globe)
-        XCTAssertEqual(card, NSRect(x: 424, y: 143.5, width: 480, height: 663))
-        XCTAssertEqual(frame(NSRect(x: 503, y: 325, width: 300, height: 300)).minX, 827, "Almost room on the left")
+        XCTAssertEqual(card, NSRect(x: 424, y: 143.5, width: 460, height: 663))
+        XCTAssertEqual(frame(NSRect(x: 483, y: 325, width: 300, height: 300)).minX, 807, "Almost room on the left")
     }
 
     /// No room on either side, no globe floating, or a globe on no screen:
     /// centered on the main screen's visible frame.
     func testWithRoomOnNeitherSideOrNoGlobeTheWelcomeIsCentered() {
-        let centered = NSRect(x: 516, y: 143, width: 480, height: 663)
+        let centered = NSRect(x: 526, y: 143, width: 460, height: 663)
         XCTAssertEqual(frame(nil), centered)
         let narrow = NSRect(x: 0, y: 0, width: 900, height: 949)
         XCTAssertEqual(frame(NSRect(x: 300, y: 325, width: 300, height: 300), in: narrow), centered)
@@ -89,7 +89,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(frame(NSRect(x: 896, y: 0, width: 300, height: 300)).minY, 0, "Near the bottom")
         XCTAssertEqual(frame(NSRect(x: 0, y: 325, width: 300, height: 300)).minX, 324, "Near the left edge")
         XCTAssertEqual(frame(NSRect(x: 1212, y: 325, width: 300, height: 300)).maxX, 1188, "Near the right edge")
-        XCTAssertEqual(frame(NSRect(x: 1212, y: 0, width: 300, height: 300)), NSRect(x: 708, y: 0, width: 480, height: 663),
+        XCTAssertEqual(frame(NSRect(x: 1212, y: 0, width: 300, height: 300)), NSRect(x: 728, y: 0, width: 460, height: 663),
                        "In the corner")
     }
 
@@ -98,7 +98,7 @@ final class WelcomeTests: XCTestCase {
     func testOnAnotherScreenTheWelcomeStandsBesideTheGlobeThere() {
         let other = NSRect(x: 1512, y: -200, width: 2560, height: 1410)
         let card = frame(NSRect(x: 3000, y: 400, width: 300, height: 300), in: other)
-        XCTAssertEqual(card, NSRect(x: 2496, y: 218.5, width: 480, height: 663))
+        XCTAssertEqual(card, NSRect(x: 2516, y: 218.5, width: 460, height: 663))
         XCTAssertTrue(other.contains(card))
     }
 
@@ -108,9 +108,9 @@ final class WelcomeTests: XCTestCase {
         let short = NSRect(x: 0, y: 0, width: 1024, height: 560)
         let beside = Welcome.frame(size: card, beside: (NSRect(x: 600, y: 100, width: 300, height: 300), short),
                                    mainVisibleFrame: short)
-        XCTAssertEqual(beside, NSRect(x: 96, y: 0, width: 480, height: 560))
+        XCTAssertEqual(beside, NSRect(x: 116, y: 0, width: 460, height: 560))
         let centered = Welcome.frame(size: card, beside: nil, mainVisibleFrame: short)
-        XCTAssertEqual(centered, NSRect(x: 272, y: 0, width: 480, height: 560))
+        XCTAssertEqual(centered, NSRect(x: 282, y: 0, width: 460, height: 560))
     }
 
     /// At a first launch the panel itself places a globe of 300 points where
@@ -125,11 +125,11 @@ final class WelcomeTests: XCTestCase {
     func testAtAFirstLaunchTheWelcomeIsInTheMiddleAndTheGlobeToItsRight() {
         let screens: [(screen: NSRect, visible: NSRect, globe: NSRect, welcome: NSRect)] = [
             (NSRect(x: 0, y: 0, width: 1512, height: 982), visible,
-             NSRect(x: 1020, y: 324, width: 300, height: 300), NSRect(x: 516, y: 142.5, width: 480, height: 663)),
+             NSRect(x: 1010, y: 324, width: 300, height: 300), NSRect(x: 526, y: 142.5, width: 460, height: 663)),
             (NSRect(x: 0, y: 0, width: 1280, height: 800), NSRect(x: 0, y: 0, width: 1280, height: 776),
-             NSRect(x: 904, y: 238, width: 300, height: 300), NSRect(x: 400, y: 56.5, width: 480, height: 663)),
+             NSRect(x: 894, y: 238, width: 300, height: 300), NSRect(x: 410, y: 56.5, width: 460, height: 663)),
             (NSRect(x: 0, y: 0, width: 1024, height: 768), NSRect(x: 0, y: 0, width: 1024, height: 744),
-             NSRect(x: 724, y: 222, width: 300, height: 300), NSRect(x: 220, y: 40.5, width: 480, height: 663)),
+             NSRect(x: 724, y: 222, width: 300, height: 300), NSRect(x: 240, y: 40.5, width: 460, height: 663)),
         ]
         for (screen, visible, expectedGlobe, expectedWelcome) in screens {
             let fixture = PanelFixture(size: 300, screens: [GlobeScreen(frame: screen, visibleFrame: visible)],
@@ -152,13 +152,13 @@ final class WelcomeTests: XCTestCase {
     /// As the pages change height its window follows, its top edge kept,
     /// no taller than the visible frame and moved up to stay inside it.
     func testTheWindowFollowsTheWelcomesHeight() {
-        let open = NSRect(x: 392, y: 143.5, width: 480, height: 663)
-        XCTAssertEqual(Welcome.frame(open, resizedTo: 678, in: visible), NSRect(x: 392, y: 128.5, width: 480, height: 678))
+        let open = NSRect(x: 412, y: 143.5, width: 460, height: 663)
+        XCTAssertEqual(Welcome.frame(open, resizedTo: 678, in: visible), NSRect(x: 412, y: 128.5, width: 460, height: 678))
         XCTAssertEqual(Welcome.frame(open, resizedTo: 663, in: visible), open)
-        let low = NSRect(x: 392, y: 0, width: 480, height: 663)
-        XCTAssertEqual(Welcome.frame(low, resizedTo: 700, in: visible), NSRect(x: 392, y: 0, width: 480, height: 700),
+        let low = NSRect(x: 412, y: 0, width: 460, height: 663)
+        XCTAssertEqual(Welcome.frame(low, resizedTo: 700, in: visible), NSRect(x: 412, y: 0, width: 460, height: 700),
                        "Moved up to stay inside")
-        XCTAssertEqual(Welcome.frame(open, resizedTo: 1200, in: visible), NSRect(x: 392, y: 0, width: 480, height: 949))
+        XCTAssertEqual(Welcome.frame(open, resizedTo: 1200, in: visible), NSRect(x: 412, y: 0, width: 460, height: 949))
     }
 
     // MARK: The pages
@@ -177,19 +177,21 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(pager.page, 1, "Back from the first page")
         pager.next(); XCTAssertEqual(pager.page, 2)
         pager.next(); XCTAssertEqual(pager.page, 3)
+        pager.next(); XCTAssertEqual(pager.page, 4)
         pager.next()
-        XCTAssertEqual(pager.page, 3, "Continue from the last page")
-        pager.back(); XCTAssertEqual(pager.page, 2)
+        XCTAssertEqual(pager.page, 4, "Continue from the last page")
+        pager.back(); XCTAssertEqual(pager.page, 3)
     }
 
     /// A dot goes straight to its page; there is no page beyond the dots.
     func testTheDotsGoStraightToAnyPage() throws {
         let pager = WelcomePager(defaults: try scratchDefaults())
+        pager.turn(to: 4); XCTAssertEqual(pager.page, 4)
         pager.turn(to: 3); XCTAssertEqual(pager.page, 3)
         pager.turn(to: 1); XCTAssertEqual(pager.page, 1)
         pager.turn(to: 0); XCTAssertEqual(pager.page, 1)
-        pager.turn(to: 4); XCTAssertEqual(pager.page, 1)
-        XCTAssertEqual(WelcomePager.pageCount, 3)
+        pager.turn(to: 5); XCTAssertEqual(pager.page, 1)
+        XCTAssertEqual(WelcomePager.pageCount, 4)
     }
 
     // MARK: The page remembered
@@ -204,6 +206,8 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1)
         pager.next(); pager.next()
         XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 3)
+        pager.next()
+        XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 4)
         pager.turn(to: 2)
         XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 2)
 
@@ -226,10 +230,15 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), 1, "Opened from the menu")
     }
 
-    /// A page that is no page is not remembered.
+    /// A page that is no page is not remembered; each of the four is, so a
+    /// page remembered by an older build (1 to 3) still opens.
     func testOnlyARealPageIsRemembered() throws {
         let defaults = try scratchDefaults()
-        for value: Any in [0, 4, -1, "3", 2.5] {
+        for page in 1...4 {
+            defaults.set(page, forKey: WelcomePager.key)
+            XCTAssertEqual(WelcomePager.rememberedPage(in: defaults), page)
+        }
+        for value: Any in [0, 5, -1, "3", 2.5] {
             defaults.set(value, forKey: WelcomePager.key)
             XCTAssertNil(WelcomePager.rememberedPage(in: defaults), "\(value)")
         }
@@ -310,7 +319,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertTrue(login.isOn)
     }
 
-    // MARK: The switches of the last page
+    // MARK: The switches
 
     /// Differentiate without color shows and sets the model's setting, and
     /// leaves Open at login alone.
@@ -367,7 +376,7 @@ final class WelcomeTests: XCTestCase {
         let common = ["Working: a session is at work", "Needs you: a session is waiting for you",
                       "Finished: a session is done", "More snow: Claude is working harder"]
         XCTAssertEqual(rows(false), common + ["Flecks of color: something just changed", "Violet in the rings: sub-agents are at work"])
-        XCTAssertEqual(rows(true), common + ["A wide ripple: something just changed", "A bead with dots: its sub-agents are at work"])
+        XCTAssertEqual(rows(true), common + ["A wide ripple: something just changed", "Trailing dots: a session's sub-agents are at work"])
     }
 
     /// The width of `text` on one line, as SwiftUI sets it off screen.
@@ -377,21 +386,59 @@ final class WelcomeTests: XCTestCase {
         return host.fittingSize.width
     }
 
+    /// `view`'s size as it fits, off screen.
+    private func fitted(_ view: some View) -> NSSize {
+        let host = NSHostingView(rootView: view)
+        XCTAssertNil(host.window)
+        return host.fittingSize
+    }
+
+    /// The room a card gives its words: the window less its margins.
+    private var cardWidth: CGFloat { Welcome.width - 2 * 24 }
+
+    /// The width of a small switch, as the rows draw it.
+    private var switchWidth: CGFloat {
+        fitted(Toggle("", isOn: .constant(true)).toggleStyle(.switch).controlSize(.small).labelsHidden().fixedSize()).width
+    }
+
     /// Every name of the key fits the names' column (118 points) in either
-    /// mode, and the line under Differentiate without color stands on one
-    /// line beside its switch.
-    func testTheKeysNamesFitTheirColumnAndTheSwitchsLineIsOneLine() {
+    /// mode.
+    func testTheKeysNamesFitTheirColumn() {
         for shaped in [false, true] {
             for row in KeyRow.allCases {
                 let name = row.name(differentiatingWithoutColor: shaped)
                 XCTAssertLessThanOrEqual(lineWidth(Text(name).font(.system(size: 13, weight: .medium))), 118, name)
             }
         }
-        let toggle = NSHostingView(rootView: Toggle("", isOn: .constant(true)).toggleStyle(.switch).controlSize(.small)
-            .labelsHidden().fixedSize())
-        let room = Welcome.width - 2 * 24 - 12 - toggle.fittingSize.width
-        let words = WelcomeSwitch.differentiateWithoutColor.words
-        XCTAssertLessThanOrEqual(lineWidth(Text(words).font(.system(size: 11))), room, words)
+    }
+
+    /// The line under each switch stands on one line beside it: the card's
+    /// width less the 12 points kept between the words and the switch.
+    func testEachRowsWordsAreOneLine() {
+        let rows: [(words: String, control: CGFloat)] = [WelcomeSwitch.differentiateWithoutColor, .openAtLogin, .menuBarIcon]
+            .map { ($0.words, switchWidth) }
+        for (words, control) in rows {
+            XCTAssertLessThanOrEqual(lineWidth(Text(words).font(.system(size: 11))), cardWidth - 12 - control, words)
+        }
+    }
+
+    // MARK: The gestures
+
+    /// Three gestures side by side; each caption is at most two lines, broken
+    /// where it is written to be and nowhere else in its column, and is
+    /// heard as one sentence.
+    func testTheCaptionsAreAtMostTwoLinesInTheirColumns() {
+        XCTAssertEqual(GlobeGesture.allCases, [.drag, .resize, .doubleClick])
+        let column = (cardWidth - 2 * GlobeGesture.spacing) / 3
+        XCTAssertGreaterThanOrEqual(column, GlobeGesture.drawingSide)
+        for gesture in GlobeGesture.allCases {
+            let lines = gesture.caption.split(separator: "\n").map(String.init)
+            XCTAssertLessThanOrEqual(lines.count, 2, gesture.caption)
+            XCTAssertEqual(lines.joined(separator: " "), gesture.words)
+            for line in lines {
+                XCTAssertLessThanOrEqual(lineWidth(Text(line).font(.system(size: GlobeGesture.captionSize))), column, line)
+            }
+        }
     }
 
     // MARK: One height
@@ -403,22 +450,23 @@ final class WelcomeTests: XCTestCase {
             .environment(\.colorScheme, dark ? .dark : .light)
     }
 
-    /// Measured off screen, the three pages are one height and the welcome's
-    /// width, in either appearance, with Open at login waiting for approval
-    /// or not, and with Differentiate without color on or off (its key
-    /// changes words), so the window does not jump from page to page or as
-    /// the switch is flipped.
-    func testThePagesAreOneHeight() throws {
+    /// Measured off screen, the four cards are one height and the welcome's
+    /// width, in either appearance, with Differentiate without color on or
+    /// off (its key changes words), and with Open at login waiting for
+    /// approval or not: so the window does not jump from card to card, as the
+    /// switch is flipped, or as card 4 grows by the waiting line; that the
+    /// height stays the same shows card 4 never becomes the tallest.
+    func testTheCardsAreOneHeight() throws {
+        var heights: [CGFloat] = []
         for dark in [true, false] {
-            for waiting in [false, true] {
-                var heights: [CGFloat] = []
-                for shaped in [false, true] {
+            for shaped in [false, true] {
+                for waiting in [false, true] {
                     let pager = WelcomePager(defaults: try scratchDefaults())
                     let fake = FakeLoginItem()
                     let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
                     if waiting { fake.needsApproval = true; login.set(true) }
                     let host = NSHostingView(rootView: pages(pager, login: login, dark: dark, shaped: shaped))
-                    for page in 1...3 {
+                    for page in 1...WelcomePager.pageCount {
                         pager.turn(to: page)
                         host.layoutSubtreeIfNeeded()
                         heights.append(host.fittingSize.height)
@@ -426,9 +474,9 @@ final class WelcomeTests: XCTestCase {
                     XCTAssertNil(host.window)
                     XCTAssertEqual(host.fittingSize.width, Welcome.width)
                 }
-                XCTAssertEqual(Set(heights).count, 1, "Heights \(heights), dark \(dark), waiting \(waiting)")
-                XCTAssertGreaterThan(heights[0], 300)
             }
         }
+        XCTAssertEqual(Set(heights).count, 1, "Heights \(heights)")
+        XCTAssertGreaterThan(heights[0], 250)
     }
 }
