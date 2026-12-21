@@ -69,7 +69,8 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
         /// shows as that many.
         public var count: Int
         /// The dots' hue, 0 to 1 around the color wheel. They are drawn in a
-        /// pale shade of it, nearly white.
+        /// pale shade of it, nearly white; in the light appearance in a darker
+        /// shade, so that they show on the snow.
         public var hue: Float
 
         /// The most dots drawn behind one particle.
