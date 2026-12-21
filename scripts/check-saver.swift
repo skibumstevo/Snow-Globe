@@ -65,7 +65,7 @@ func turnTheRunLoop(for seconds: TimeInterval) {
 /// `watching` is counted (in a file the check reads) and answered with the
 /// same state, in the format GlobeMirrorState writes.
 final class AppStandIn: NSObject {
-    static let answer = #"{"accent":{"hue":0.76,"share":0.5},"activity":0.75,"connected":true,"flurries":[{"hue":0.1,"id":"check-saver-3","saturation":0.6}],"items":[{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"check-saver-1"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"check-saver-2"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"check-saver-4"}],"snowSaturation":0.33,"version":5}"#
+    static let answer = #"{"accent":{"hue":0.76,"share":0.5},"activity":0.75,"connected":true,"flurries":[{"hue":0.1,"id":"check-saver-3","ripple":{"from":"item","id":"check-saver-1"},"saturation":0.6}],"items":[{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"check-saver-1"},{"committed":false,"emphasis":"normal","followers":{"count":2,"hue":0.76},"form":"bead","hue":0.6,"id":"check-saver-2"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"check-saver-4"}],"snowSaturation":0.33,"version":6}"#
     /// What a cloud that took the answer tells assistive technology.
     static let shownAs = "75 percent, 3 files attached"
     let state: Notification.Name

@@ -5,7 +5,8 @@
 // process is alive); and the app's globe is what the user knows. So the app
 // tells it what the globe shows, whatever the globe follows: the effort,
 // whether the snow is up, the snow's saturation, the particles (each with
-// its emphasis and its form), the flurries and the accent.
+// its emphasis, its form and its followers), the flurries (each with its
+// ripple) and the accent.
 //
 // Both ends use the system's distributed notifications, which the helper's
 // sandbox allows (scripts/check-saver.sh --sandbox checks it). While a
@@ -92,11 +93,11 @@ struct GlobeMirrorState: Equatable {
     /// ones fill what is left; all stay in their own order. The globe draws
     /// six in any case; a longer list only tells it that there are more.
     static func transmitted(_ items: [SnowGlobeContextItem]) -> [SnowGlobeContextItem] {
-        let usable = items.filter { !$0.id.isEmpty && $0.id.utf8.count <= maxNameLength }
-        guard usable.count > maxItems else { return usable }
-        var answered = min(maxItems, usable.filter { $0.state == .committed }.count)
+        let named = items.filter { usable($0.id) }
+        guard named.count > maxItems else { return named }
+        var answered = min(maxItems, named.filter { $0.state == .committed }.count)
         var waiting = maxItems - answered
-        return usable.filter { item in
+        return named.filter { item in
             if item.state == .committed {
                 answered -= 1
                 return answered >= 0
@@ -108,10 +109,31 @@ struct GlobeMirrorState: Equatable {
 
     /// The flurries of `flurries` that are sent: the newest of those with a
     /// usable name (as for a particle) and a hue and a saturation that are
-    /// numbers, no more than the limit above.
+    /// numbers, no more than the limit above. A ripple from a particle
+    /// whose name is not usable is left off its flurry.
     static func transmitted(_ flurries: [SnowGlobeFlurry]) -> [SnowGlobeFlurry] {
-        Array(flurries.filter { !$0.id.isEmpty && $0.id.utf8.count <= maxNameLength && $0.hue.isFinite && $0.saturation.isFinite }
-            .suffix(maxFlurries))
+        Array(flurries.filter { usable($0.id) && $0.hue.isFinite && $0.saturation.isFinite }
+            .suffix(maxFlurries)
+            .map { flurry in
+                guard case .item(let id)? = flurry.ripple, !usable(id) else { return flurry }
+                var plain = flurry
+                plain.ripple = nil
+                return plain
+            })
+    }
+
+    /// The followers that are sent for a particle: `followers` if its count
+    /// is at least 1 and its hue a number, with the count no more than the
+    /// globe draws; else none.
+    static func transmitted(_ followers: SnowGlobeContextItem.Followers?) -> SnowGlobeContextItem.Followers? {
+        guard let followers, followers.count >= 1, followers.hue.isFinite else { return nil }
+        return SnowGlobeContextItem.Followers(count: min(followers.count, SnowGlobeContextItem.Followers.maxCount),
+                                              hue: followers.hue)
+    }
+
+    /// Whether `name` can name a particle or a flurry in a message.
+    private static func usable(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= maxNameLength
     }
 
     /// The accent that is sent: `accent` if its hue and its share are
@@ -121,18 +143,21 @@ struct GlobeMirrorState: Equatable {
     }
 
     /// The message's version. Only this one is read.
-    static let version = 5
+    static let version = 6
 
     /// What is sent: the effort (0 to 1), whether the snow is up, the snow's
     /// saturation (0 to 1), and for each particle the app's own name for it
     /// (such as "claude-3"), whether it was answered, its emphasis in a word
     /// ("normal", "attention" or "ripple"), its hue (0 to 1, left out when it
-    /// has none of its own) and its form in a word ("large", "bead" or
-    /// "ring"); for each flurry the app's own name for it, its hue and its
-    /// saturation (0 to 1); and the accent's hue and share (0 to 1), left
-    /// out when there is none. No session ids, no paths, no text from
-    /// Claude. The saturations, the hues and the share are Floats, as the
-    /// globe takes them, so that 0.33 is written as 0.33.
+    /// has none of its own), its form in a word ("large", "bead" or "ring")
+    /// and its followers' count (1 to 4) and hue, left out when it has none;
+    /// for each flurry the app's own name for it, its hue, its saturation
+    /// (0 to 1) and where its ripple leaves from, left out when it has none:
+    /// the middle ("center") or a particle ("item", with the particle's
+    /// name); and the accent's hue and share (0 to 1), left out when there is
+    /// none. No session ids, no paths, no text from Claude. The saturations,
+    /// the hues and the share are Floats, as the globe takes them, so that
+    /// 0.33 is written as 0.33.
     private struct Wire: Codable {
         var version: Int
         var activity: Double
@@ -149,6 +174,11 @@ struct GlobeMirrorState: Equatable {
             var emphasis: Emphasis
             var hue: Float?
             var form: Form
+            var followers: Followers?
+        }
+        struct Followers: Codable {
+            var count: Int
+            var hue: Float
         }
         /// A particle's emphasis as sent.
         enum Emphasis: String, Codable {
@@ -194,6 +224,30 @@ struct GlobeMirrorState: Equatable {
             var id: String
             var hue: Float
             var saturation: Float
+            var ripple: Ripple?
+        }
+        /// Where a flurry's ripple leaves from, as sent: a word, and the
+        /// particle's name for "item". A word the reader does not know makes
+        /// the message unreadable; a ripple from a particle without a usable
+        /// name is read as none.
+        struct Ripple: Codable {
+            enum From: String, Codable { case center, item }
+            var from: From
+            var id: String?
+
+            init(_ ripple: SnowGlobeFlurry.Ripple) {
+                switch ripple {
+                case .center: (from, id) = (.center, nil)
+                case .item(let name): (from, id) = (.item, name)
+                }
+            }
+
+            var shown: SnowGlobeFlurry.Ripple? {
+                switch from {
+                case .center: return .center
+                case .item: return id.map { .item($0) }
+                }
+            }
         }
         struct Accent: Codable {
             var hue: Float
@@ -203,17 +257,19 @@ struct GlobeMirrorState: Equatable {
 
     /// This state as one line of JSON, which the reader below accepts
     /// whatever the state: no more particles are sent than are read, and
-    /// should the line still come out too long (only names full of
-    /// characters that must be escaped could do that, and the app makes no
-    /// such names), the effort and the connection are sent without the
-    /// particles and the flurries.
+    /// should the line still come out too long (only names far longer than
+    /// the app's, such as "claude-12", or full of characters that must be
+    /// escaped could do that), the effort and the connection are sent
+    /// without the particles and the flurries.
     var encoded: String {
         func line(_ items: [SnowGlobeContextItem], _ flurries: [SnowGlobeFlurry]) -> String {
             let wire = Wire(version: Self.version, activity: Double(activity.isFinite ? activity : 0), connected: isConnected,
                             snowSaturation: snowSaturation.isFinite ? snowSaturation : 1,
                             items: items.map { Wire.Item(id: $0.id, committed: $0.state == .committed, emphasis: Wire.Emphasis($0.emphasis),
-                                                         hue: $0.hue.flatMap { $0.isFinite ? $0 : nil }, form: Wire.Form($0.form)) },
-                            flurries: flurries.map { Wire.Flurry(id: $0.id, hue: $0.hue, saturation: $0.saturation) },
+                                                         hue: $0.hue.flatMap { $0.isFinite ? $0 : nil }, form: Wire.Form($0.form),
+                                                         followers: Self.transmitted($0.followers).map { Wire.Followers(count: $0.count, hue: $0.hue) }) },
+                            flurries: flurries.map { Wire.Flurry(id: $0.id, hue: $0.hue, saturation: $0.saturation,
+                                                                 ripple: $0.ripple.map(Wire.Ripple.init)) },
                             accent: Self.transmitted(accent).map { Wire.Accent(hue: $0.hue, share: $0.share) })
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
@@ -226,9 +282,9 @@ struct GlobeMirrorState: Equatable {
     /// The state in `text`, or nil if it is not one this code wrote. Anyone
     /// can post a notification with this name, so everything is checked: the
     /// length, the version, the range of the effort, the saturations, the
-    /// hues and the share, the words for each particle's emphasis and form,
-    /// the number of particles and of flurries and the length of their
-    /// names.
+    /// hues and the share, the words for each particle's emphasis and form
+    /// and for each ripple, the number of particles, of flurries and of
+    /// followers, and the length of their names.
     init?(encoded text: String?) {
         guard let text, text.utf8.count <= Self.maxEncodedLength,
               let wire = try? JSONDecoder().decode(Wire.self, from: Data(text.utf8)),
@@ -240,10 +296,14 @@ struct GlobeMirrorState: Equatable {
         items = Self.transmitted(wire.items.map {
             SnowGlobeContextItem(id: $0.id, state: $0.committed ? .committed : .pending,
                                  emphasis: $0.emphasis.shown,
-                                 hue: $0.hue.flatMap { $0.isFinite ? unit($0) : nil }, form: $0.form.shown)
+                                 hue: $0.hue.flatMap { $0.isFinite ? unit($0) : nil }, form: $0.form.shown,
+                                 followers: Self.transmitted($0.followers.map { SnowGlobeContextItem.Followers(count: $0.count, hue: $0.hue) })
+                                     .map { SnowGlobeContextItem.Followers(count: $0.count, hue: unit($0.hue)) })
         })
-        flurries = Self.transmitted(wire.flurries.map { SnowGlobeFlurry(id: $0.id, hue: $0.hue, saturation: $0.saturation) }).map {
-            SnowGlobeFlurry(id: $0.id, hue: unit($0.hue), saturation: unit($0.saturation))
+        flurries = Self.transmitted(wire.flurries.map {
+            SnowGlobeFlurry(id: $0.id, hue: $0.hue, saturation: $0.saturation, ripple: $0.ripple?.shown)
+        }).map {
+            SnowGlobeFlurry(id: $0.id, hue: unit($0.hue), saturation: unit($0.saturation), ripple: $0.ripple)
         }
         accent = Self.transmitted(wire.accent.map { SnowGlobeAccent(hue: $0.hue, share: $0.share) }).map {
             SnowGlobeAccent(hue: unit($0.hue), share: unit($0.share))

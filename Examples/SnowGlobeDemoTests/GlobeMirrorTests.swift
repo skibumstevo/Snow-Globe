@@ -136,7 +136,7 @@ final class GlobeMirrorTests: XCTestCase {
     /// fault in it does.
     func testAnUnknownWordMakesTheMessageUnreadable() {
         func message(emphasis: String, form: String) -> String {
-            #"{"version": 5, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": [{"id": "ok", "committed": false, "emphasis": "attention", "form": "large"}, {"id": "a", "committed": false, "emphasis": \#(emphasis), "form": \#(form)}]}"#
+            #"{"version": 6, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": [{"id": "ok", "committed": false, "emphasis": "attention", "form": "large"}, {"id": "a", "committed": false, "emphasis": \#(emphasis), "form": \#(form)}]}"#
         }
         XCTAssertEqual(GlobeMirrorState(encoded: message(emphasis: #""ripple""#, form: #""ring""#))?.items.last,
                        SnowGlobeContextItem(id: "a", emphasis: .attentionWithRipple, form: .ring), "Precondition: the words it knows")
@@ -190,6 +190,98 @@ final class GlobeMirrorTests: XCTestCase {
         XCTAssertEqual(GlobeMirrorState(encoded: odd.encoded)?.flurries, [SnowGlobeFlurry(id: "claude-2", hue: 0.1)])
     }
 
+    /// A bead's followers and a flurry's ripple come through as they were
+    /// sent, each left out where there is none. Followers are sent only
+    /// with a count of at least one and a hue that is a number, and no more
+    /// of them than the globe draws; a ripple from a particle whose name
+    /// would not be read is left off its flurry, which is still sent.
+    func testFollowersAndRipplesSurviveEncoding() throws {
+        let shaped = GlobeMirrorState(activity: 0.6, isConnected: true, items: [
+            SnowGlobeContextItem(id: "claude-3", hue: 0.6, form: .bead, followers: SnowGlobeContextItem.Followers(count: 2, hue: 0.76)),
+            SnowGlobeContextItem(id: "claude-4", hue: 0.6, form: .bead),
+            SnowGlobeContextItem(id: "claude-5", hue: 0.6, form: .bead, followers: SnowGlobeContextItem.Followers(count: 4, hue: 0.76)),
+        ], flurries: [
+            SnowGlobeFlurry(id: "claude-6", hue: 0.6, saturation: 0.9, ripple: .item("claude-4")),
+            SnowGlobeFlurry(id: "claude-7", hue: 0.42),
+            SnowGlobeFlurry(id: "claude-8", hue: 0.1, ripple: .center),
+        ], snowSaturation: 0)
+        let read = try XCTUnwrap(GlobeMirrorState(encoded: shaped.encoded))
+        XCTAssertEqual(read, shaped)
+        XCTAssertEqual(read.items.map { $0.followers?.count }, [2, nil, 4])
+        XCTAssertEqual(read.flurries.map(\.ripple), [.item("claude-4"), nil, .center])
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(shaped.encoded.utf8)) as? [String: Any])
+        let items = try XCTUnwrap(object["items"] as? [[String: Any]])
+        XCTAssertEqual(items.map { ($0["followers"] as? [String: Any]).map { Set($0.keys) } }, [["count", "hue"], nil, ["count", "hue"]])
+        let flurries = try XCTUnwrap(object["flurries"] as? [[String: Any]])
+        XCTAssertEqual(flurries.map { $0["ripple"] as? [String: String] }, [["from": "item", "id": "claude-4"], nil, ["from": "center"]])
+
+        // What is not sent.
+        func followers(_ count: Int, _ hue: Float) -> SnowGlobeContextItem.Followers? {
+            let item = SnowGlobeContextItem(id: "claude-1", form: .bead, followers: SnowGlobeContextItem.Followers(count: count, hue: hue))
+            return GlobeMirrorState(encoded: GlobeMirrorState(activity: 0, isConnected: true, items: [item]).encoded)?.items.first?.followers
+        }
+        XCTAssertEqual(followers(1, 0.76), SnowGlobeContextItem.Followers(count: 1, hue: 0.76))
+        XCTAssertEqual(followers(9, 0.76), SnowGlobeContextItem.Followers(count: 4, hue: 0.76), "More than the globe draws")
+        XCTAssertNil(followers(0, 0.76))
+        XCTAssertNil(followers(-2, 0.76))
+        XCTAssertNil(followers(3, .nan))
+        XCTAssertEqual(SnowGlobeContextItem.Followers.maxCount, 4)
+        func ripple(_ ripple: SnowGlobeFlurry.Ripple) -> [SnowGlobeFlurry]? {
+            let flurry = SnowGlobeFlurry(id: "claude-2", hue: 0.6, ripple: ripple)
+            return GlobeMirrorState(encoded: GlobeMirrorState(activity: 0, isConnected: true, items: [], flurries: [flurry]).encoded)?.flurries
+        }
+        XCTAssertEqual(ripple(.item("")), [SnowGlobeFlurry(id: "claude-2", hue: 0.6)])
+        XCTAssertEqual(ripple(.item(String(repeating: "n", count: GlobeMirrorState.maxNameLength + 1))),
+                       [SnowGlobeFlurry(id: "claude-2", hue: 0.6)])
+        let fitting = String(repeating: "n", count: GlobeMirrorState.maxNameLength)
+        XCTAssertEqual(ripple(.item(fitting)), [SnowGlobeFlurry(id: "claude-2", hue: 0.6, ripple: .item(fitting))])
+    }
+
+    /// Followers and ripples in a message that is not the app's: a count
+    /// out of range is brought into it and a hue too; a ripple whose word
+    /// this code does not know makes the message unreadable, as any other
+    /// word does; one from a particle without a usable name is none.
+    func testFollowersAndRipplesThatAreNotTheAppsAreRefusedOrBroughtIntoRange() {
+        func followers(_ json: String) -> [SnowGlobeContextItem]? {
+            GlobeMirrorState(encoded: #"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [{"id": "a", "committed": false, "emphasis": "normal", "form": "bead", "followers": \#(json)}]}"#)?.items
+        }
+        func bead(_ followers: SnowGlobeContextItem.Followers?) -> [SnowGlobeContextItem] {
+            [SnowGlobeContextItem(id: "a", form: .bead, followers: followers)]
+        }
+        XCTAssertEqual(followers(#"{"count": 3, "hue": 0.76}"#), bead(SnowGlobeContextItem.Followers(count: 3, hue: 0.76)))
+        XCTAssertEqual(followers(#"{"count": 40, "hue": 1.7}"#), bead(SnowGlobeContextItem.Followers(count: 4, hue: 1)))
+        XCTAssertEqual(followers(#"{"count": 2, "hue": -0.2}"#), bead(SnowGlobeContextItem.Followers(count: 2, hue: 0)))
+        XCTAssertEqual(followers(#"{"count": 0, "hue": 0.76}"#), bead(nil))
+        XCTAssertEqual(followers(#"{"count": -1, "hue": 0.76}"#), bead(nil))
+        XCTAssertEqual(followers("null"), bead(nil))
+        for huge in ["1e39", "1e999", "-1e999"] {
+            XCTAssertNotEqual(followers(#"{"count": 2, "hue": \#(huge)}"#)?.first?.followers?.hue.isFinite, false,
+                              "A hue that is no number is refused or is no followers")
+        }
+        XCTAssertNil(followers(#"{"count": 2.5, "hue": 0.76}"#), "A count that is not a whole number")
+        XCTAssertNil(followers(#"{"count": "two", "hue": 0.76}"#))
+        XCTAssertNil(followers(#"{"hue": 0.76}"#), "Followers without a count")
+        XCTAssertNil(followers(#"{"count": 2}"#), "Followers without a hue")
+
+        func ripple(_ json: String) -> [SnowGlobeFlurry]? {
+            GlobeMirrorState(encoded: #"{"version": 6, "flurries": [{"id": "f", "hue": 0.6, "saturation": 0.9, "ripple": \#(json)}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.flurries
+        }
+        func flurry(_ ripple: SnowGlobeFlurry.Ripple?) -> [SnowGlobeFlurry] {
+            [SnowGlobeFlurry(id: "f", hue: 0.6, saturation: 0.9, ripple: ripple)]
+        }
+        XCTAssertEqual(ripple(#"{"from": "center"}"#), flurry(.center))
+        XCTAssertEqual(ripple(#"{"from": "center", "id": "a"}"#), flurry(.center))
+        XCTAssertEqual(ripple(#"{"from": "item", "id": "claude-3"}"#), flurry(.item("claude-3")))
+        XCTAssertEqual(ripple("null"), flurry(nil))
+        let endless = String(repeating: "x", count: GlobeMirrorState.maxNameLength + 1)
+        for nameless in [#"{"from": "item"}"#, #"{"from": "item", "id": ""}"#, #"{"from": "item", "id": "\#(endless)"}"#] {
+            XCTAssertEqual(ripple(nameless), flurry(nil), "\(nameless)")
+        }
+        for word in [#"{"from": "edge"}"#, #"{"from": "Center"}"#, #"{"from": 1}"#, #"{"id": "a"}"#, #""center""#] {
+            XCTAssertNil(ripple(word), "A flurry with the ripple \(word) was read")
+        }
+    }
+
     func testMessagesThatAreNotTheAppsAreRefusedOrBroughtIntoRange() {
         func state(_ text: String?) -> GlobeMirrorState? { GlobeMirrorState(encoded: text) }
         XCTAssertNil(state(nil))
@@ -197,30 +289,31 @@ final class GlobeMirrorTests: XCTestCase {
         XCTAssertNil(state("busy"))
         XCTAssertNil(state("[]"))
         XCTAssertNil(state(#"{"activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#), "No version")
-        XCTAssertNil(state(#"{"version": 6, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#),
+        XCTAssertNil(state(#"{"version": 7, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#),
                      "A version this code does not know")
-        XCTAssertNil(state(#"{"version": 4, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#),
+        XCTAssertNil(state(#"{"version": 5, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#),
                      "The version before, whatever the message holds")
+        XCTAssertNil(state(#"{"version": 4, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#))
         XCTAssertNil(state(#"{"version": 3, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#))
         XCTAssertNil(state(#"{"version": 1, "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#))
-        XCTAssertNil(state(#"{"version": 5, "flurries": [], "activity": "high", "connected": true, "snowSaturation": 1, "items": []}"#))
-        XCTAssertNil(state(#"{"version": 5, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1}"#), "No list of particles")
-        XCTAssertNil(state(#"{"version": 5, "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#), "No list of flurries")
-        XCTAssertNil(state(#"{"version": 5, "flurries": [], "activity": 0.5, "connected": true, "items": []}"#), "No snow saturation")
-        XCTAssertNil(state(#"{"version": 5, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": [{"id": "a", "committed": false, "emphasis": "normal"}]}"#),
+        XCTAssertNil(state(#"{"version": 6, "flurries": [], "activity": "high", "connected": true, "snowSaturation": 1, "items": []}"#))
+        XCTAssertNil(state(#"{"version": 6, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1}"#), "No list of particles")
+        XCTAssertNil(state(#"{"version": 6, "activity": 0.5, "connected": true, "snowSaturation": 1, "items": []}"#), "No list of flurries")
+        XCTAssertNil(state(#"{"version": 6, "flurries": [], "activity": 0.5, "connected": true, "items": []}"#), "No snow saturation")
+        XCTAssertNil(state(#"{"version": 6, "flurries": [], "activity": 0.5, "connected": true, "snowSaturation": 1, "items": [{"id": "a", "committed": false, "emphasis": "normal"}]}"#),
                      "A particle that does not say its form")
         // An effort, a saturation or a hue out of range is brought into it.
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 7, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity, 1)
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": -3, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity, 0)
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 1e999, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity ?? 1, 1,
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 7, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity, 1)
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": -3, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity, 0)
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 1e999, "connected": true, "snowSaturation": 1, "items": []}"#)?.activity ?? 1, 1,
                        "A number too large for the reader is refused or counts as full effort")
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 4, "items": []}"#)?.snowSaturation, 1)
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": -0.5, "items": []}"#)?.snowSaturation, 0)
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1e999, "items": []}"#)?.snowSaturation ?? 1, 1,
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 4, "items": []}"#)?.snowSaturation, 1)
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": -0.5, "items": []}"#)?.snowSaturation, 0)
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1e999, "items": []}"#)?.snowSaturation ?? 1, 1,
                        "A number too large for the reader is refused or counts as the snow's own colors")
         // The hue read from a message whose one particle has `text` as its hue.
         func hue(_ text: String) -> Float?? {
-            state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [{"id": "a", "committed": false, "emphasis": "normal", "form": "large", "hue": \#(text)}]}"#)?.items.first?.hue
+            state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [{"id": "a", "committed": false, "emphasis": "normal", "form": "large", "hue": \#(text)}]}"#)?.items.first?.hue
         }
         XCTAssertEqual(hue("1.7"), 1)
         XCTAssertEqual(hue("-0.2"), 0)
@@ -231,21 +324,21 @@ final class GlobeMirrorTests: XCTestCase {
         }
         // The same for a flurry's hue; a flurry whose hue is no number is none.
         func flurryHue(_ text: String) -> Float? {
-            state(#"{"version": 5, "flurries": [{"id": "f", "hue": \#(text), "saturation": 0.6}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.flurries.first?.hue
+            state(#"{"version": 6, "flurries": [{"id": "f", "hue": \#(text), "saturation": 0.6}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.flurries.first?.hue
         }
         XCTAssertEqual(flurryHue("1.7"), 1)
         XCTAssertEqual(flurryHue("-0.2"), 0)
         XCTAssertEqual(flurryHue("0.25"), 0.25)
-        XCTAssertNil(state(#"{"version": 5, "flurries": [{"id": "f", "saturation": 0.6}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
+        XCTAssertNil(state(#"{"version": 6, "flurries": [{"id": "f", "saturation": 0.6}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
                      "A flurry without a hue")
-        XCTAssertNil(state(#"{"version": 5, "flurries": [{"id": "f", "hue": 0.1}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
+        XCTAssertNil(state(#"{"version": 6, "flurries": [{"id": "f", "hue": 0.1}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
                      "A flurry without a saturation")
         for huge in ["1e39", "1e999", "-1e999"] {
             XCTAssertNotEqual(flurryHue(huge)?.isFinite, false, "A hue that is no number is refused or is no flurry")
         }
         // A flurry's saturation is brought into range; one that is no number is no flurry.
         func flurrySaturation(_ text: String) -> Float? {
-            state(#"{"version": 5, "flurries": [{"id": "f", "hue": 0.6, "saturation": \#(text)}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.flurries.first?.saturation
+            state(#"{"version": 6, "flurries": [{"id": "f", "hue": 0.6, "saturation": \#(text)}], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.flurries.first?.saturation
         }
         XCTAssertEqual(flurrySaturation("1.4"), 1)
         XCTAssertEqual(flurrySaturation("-1"), 0)
@@ -256,7 +349,7 @@ final class GlobeMirrorTests: XCTestCase {
         // An accent's hue and share are brought into range; an accent with a
         // number that is not one is none.
         func accent(_ hue: String, _ share: String) -> SnowGlobeAccent?? {
-            state(#"{"version": 5, "flurries": [], "accent": {"hue": \#(hue), "share": \#(share)}, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.accent
+            state(#"{"version": 6, "flurries": [], "accent": {"hue": \#(hue), "share": \#(share)}, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.accent
         }
         XCTAssertEqual(accent("0.76", "0.5"), SnowGlobeAccent(hue: 0.76, share: 0.5))
         XCTAssertEqual(accent("1.3", "2"), SnowGlobeAccent(hue: 1, share: 1))
@@ -265,50 +358,57 @@ final class GlobeMirrorTests: XCTestCase {
             XCTAssertNotEqual(accent(huge, "0.5").flatMap { $0 }?.hue.isFinite, false, "A hue that is no number is refused or is no accent")
             XCTAssertNotEqual(accent("0.76", huge).flatMap { $0 }?.share.isFinite, false, "A share that is no number is refused or is no accent")
         }
-        XCTAssertNil(state(#"{"version": 5, "flurries": [], "accent": {"hue": 0.76}, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
+        XCTAssertNil(state(#"{"version": 6, "flurries": [], "accent": {"hue": 0.76}, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#),
                      "An accent without a share")
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "accent": null, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.accent,
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "accent": null, "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?.accent,
                        .some(nil))
         // No more flurries than the limit, the newest, and none with no name or an endless one.
         func flurry(_ id: String) -> String { #"{"id": "\#(id)", "hue": 0.1, "saturation": 0.6}"# }
         let five = (1...5).map { flurry("f\($0)") }.joined(separator: ",")
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [\#(five)], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [\#(five)], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?
                         .flurries.map(\.id), ["f2", "f3", "f4", "f5"])
         let endless = String(repeating: "x", count: GlobeMirrorState.maxNameLength + 1)
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [\#(flurry("")),\#(flurry(endless)),\#(flurry("ok"))], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [\#(flurry("")),\#(flurry(endless)),\#(flurry("ok"))], "activity": 0, "connected": true, "snowSaturation": 1, "items": []}"#)?
                         .flurries.map(\.id), ["ok"])
         // Fields this code does not know are passed over.
-        XCTAssertEqual(state(#"{"version": 5, "flurries": [], "activity": 0.25, "connected": false, "snowSaturation": 0.5, "items": [], "mood": "fine"}"#),
+        XCTAssertEqual(state(#"{"version": 6, "flurries": [], "activity": 0.25, "connected": false, "snowSaturation": 0.5, "items": [], "mood": "fine"}"#),
                        GlobeMirrorState(activity: 0.25, isConnected: false, items: [], snowSaturation: 0.5))
 
         // No more particles than the limit, and none with no name or an endless one.
         func item(_ id: String) -> String { #"{"id": "\#(id)", "committed": false, "emphasis": "normal", "form": "large"}"# }
         let many = (1...40).map { item("p\($0)") }.joined(separator: ",")
-        let crowded = state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [\#(many)]}"#)
+        let crowded = state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [\#(many)]}"#)
         XCTAssertEqual(crowded?.items.map(\.id), (1...GlobeMirrorState.maxItems).map { "p\($0)" })
         let longName = String(repeating: "x", count: GlobeMirrorState.maxNameLength + 1)
         let fitting = String(repeating: "y", count: GlobeMirrorState.maxNameLength)
-        let named = state(#"{"version": 5, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [\#(item("")),\#(item(longName)),\#(item(fitting)),\#(item("ok"))]}"#)
+        let named = state(#"{"version": 6, "flurries": [], "activity": 0, "connected": true, "snowSaturation": 1, "items": [\#(item("")),\#(item(longName)),\#(item(fitting)),\#(item("ok"))]}"#)
         XCTAssertEqual(named?.items.map(\.id), [fitting, "ok"])
         // Too long to be the app's message: not read at all.
         let padding = String(repeating: " ", count: GlobeMirrorState.maxEncodedLength)
         XCTAssertNil(state(GlobeMirrorState.calm.encoded + padding))
         XCTAssertNotNil(state(GlobeMirrorState.calm.encoded + String(repeating: " ", count: 100)))
-        // The fullest message the app can send fits.
+        // The fullest message the app can send fits, with longer names than
+        // it gives and every particle with all the followers drawn and every
+        // flurry with a ripple from a particle (the app gives followers to
+        // six beads at most).
         let fullest = GlobeMirrorState(activity: 1, isConnected: true, items: (1...GlobeMirrorState.maxItems).map {
-            SnowGlobeContextItem(id: "claude-needs-you-\(1_000_000 + $0)", emphasis: .attention, hue: 0.123456789)
+            SnowGlobeContextItem(id: "claude-needs-you-\(1_000_000 + $0)", emphasis: .attention, hue: 0.123456789,
+                                 followers: SnowGlobeContextItem.Followers(count: 4, hue: 0.123456789))
         }, flurries: (1...GlobeMirrorState.maxFlurries).map {
-            SnowGlobeFlurry(id: "claude-\(2_000_000 + $0)", hue: 0.123456789, saturation: 0.123456789)
+            SnowGlobeFlurry(id: "claude-\(2_000_000 + $0)", hue: 0.123456789, saturation: 0.123456789,
+                            ripple: .item("claude-needs-you-\(1_000_000 + $0)"))
         }, accent: SnowGlobeAccent(hue: 0.123456789, share: 0.123456789), snowSaturation: 0.123456789)
-        XCTAssertLessThanOrEqual(fullest.encoded.utf8.count, GlobeMirrorState.maxEncodedLength)
+        XCTAssertLessThanOrEqual(fullest.encoded.utf8.count, 3_000)
         XCTAssertEqual(state(fullest.encoded), fullest)
-        // And so does one with every name as long as is read and the longest
-        // words for each particle's emphasis and form.
+        // And so does one with every name as long as is read, the longest
+        // words for each particle's emphasis and form, followers on six
+        // particles and a ripple from a particle on every flurry.
         func longest(_ number: Int) -> String { String(repeating: "n", count: GlobeMirrorState.maxNameLength - 2) + "\(number + 10)" }
         let longestWords = GlobeMirrorState(activity: 1, isConnected: true, items: (1...GlobeMirrorState.maxItems).map {
-            SnowGlobeContextItem(id: longest($0), emphasis: .attention, hue: 0.123456789, form: .large)
+            SnowGlobeContextItem(id: longest($0), emphasis: .attention, hue: 0.123456789, form: .large,
+                                 followers: $0 <= 6 ? SnowGlobeContextItem.Followers(count: 4, hue: 0.123456789) : nil)
         }, flurries: (1...GlobeMirrorState.maxFlurries).map {
-            SnowGlobeFlurry(id: longest(50 + $0), hue: 0.123456789, saturation: 0.123456789)
+            SnowGlobeFlurry(id: longest(50 + $0), hue: 0.123456789, saturation: 0.123456789, ripple: .item(longest($0)))
         }, accent: SnowGlobeAccent(hue: 0.123456789, share: 0.123456789), snowSaturation: 0.123456789)
         XCTAssertLessThanOrEqual(longestWords.encoded.utf8.count, GlobeMirrorState.maxEncodedLength)
         XCTAssertEqual(state(longestWords.encoded), longestWords)
@@ -437,12 +537,21 @@ final class GlobeMirrorTests: XCTestCase {
             SnowGlobeContextItem(id: "claude-6", hue: 0.42, form: .ring),
             SnowGlobeContextItem(id: "claude-2", state: .committed),
         ], flurries: [SnowGlobeFlurry(id: "claude-4", hue: 0.6, saturation: 0.9)], snowSaturation: 0.33)
-        XCTAssertEqual(state.encoded, #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":5}"#)
+        XCTAssertEqual(state.encoded, #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":6}"#)
         var helping = state
         helping.accent = SnowGlobeAccent(hue: 0.76, share: 0.75)
-        XCTAssertEqual(helping.encoded, #"{"accent":{"hue":0.76,"share":0.75},"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":5}"#)
+        XCTAssertEqual(helping.encoded, #"{"accent":{"hue":0.76,"share":0.75},"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":6}"#)
+        // Shapes without color: a bead's followers, and a flurry's ripple
+        // from a particle or from the middle.
+        var shaped = state
+        shaped.items[2].followers = SnowGlobeContextItem.Followers(count: 3, hue: 0.76)
+        shaped.flurries = [SnowGlobeFlurry(id: "claude-4", hue: 0.6, saturation: 0.9, ripple: .item("claude-3")),
+                           SnowGlobeFlurry(id: "claude-7", hue: 0.1, ripple: .center)]
+        XCTAssertEqual(shaped.encoded, #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","ripple":{"from":"item","id":"claude-3"},"saturation":0.9},{"hue":0.1,"id":"claude-7","ripple":{"from":"center"},"saturation":0.6}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","followers":{"count":3,"hue":0.76},"form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":6}"#)
+        XCTAssertEqual(GlobeMirrorState(encoded: shaped.encoded), shaped)
         // The messages of the versions before, as an app or a screen saver
         // of an earlier build sends them, are not read.
+        XCTAssertNil(GlobeMirrorState(encoded: #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"committed":false,"emphasis":"attention","form":"large","hue":0.1,"id":"claude-1"},{"committed":false,"emphasis":"ripple","form":"large","hue":0.1,"id":"claude-5"},{"committed":false,"emphasis":"normal","form":"bead","hue":0.6,"id":"claude-3"},{"committed":false,"emphasis":"normal","form":"ring","hue":0.42,"id":"claude-6"},{"committed":true,"emphasis":"normal","form":"large","id":"claude-2"}],"snowSaturation":0.33,"version":5}"#))
         XCTAssertNil(GlobeMirrorState(encoded: #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.6,"id":"claude-4","saturation":0.9}],"items":[{"attention":true,"bead":false,"committed":false,"hue":0.1,"id":"claude-1"},{"attention":false,"bead":true,"committed":false,"hue":0.6,"id":"claude-3"},{"attention":false,"bead":false,"committed":true,"id":"claude-2"}],"snowSaturation":0.33,"version":4}"#))
         XCTAssertNil(GlobeMirrorState(encoded: #"{"activity":0.5,"connected":true,"flurries":[{"hue":0.1,"id":"claude-4"}],"items":[{"attention":true,"bead":false,"committed":false,"hue":0.1,"id":"claude-1"},{"attention":false,"bead":true,"committed":false,"hue":0.6,"id":"claude-3"},{"attention":false,"bead":false,"committed":true,"id":"claude-2"}],"snowSaturation":0.33,"version":3}"#))
         XCTAssertNil(GlobeMirrorState(encoded: #"{"activity":0.5,"connected":true,"items":[{"attention":true,"bead":false,"committed":false,"hue":0.1,"id":"claude-1"},{"attention":false,"bead":true,"committed":false,"hue":0.6,"id":"claude-3"},{"attention":false,"bead":false,"committed":true,"id":"claude-2"}],"snowSaturation":0.33,"version":2}"#))
