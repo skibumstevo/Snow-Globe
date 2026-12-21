@@ -190,6 +190,13 @@ final class SnowGlobeTests: XCTestCase {
         try RenderValidation.checkFlurries(in: directory)
     }
 
+    func testAFlurrysWideRippleLeavesOnceFromItsPlace() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("Metal GPU required for render validation") }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SnowGlobeWideRipples-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try RenderValidation.checkWideRipples(in: directory)
+    }
+
     func testAnAccentColorsPartOfTheCrossingRings() throws {
         guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("Metal GPU required for render validation") }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SnowGlobeAccent-\(UUID().uuidString)")

@@ -52,14 +52,37 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
     /// it, so the same particle changes size and color together; a particle
     /// that is breaking up or fading keeps the form it had.
     public var form: Form
+    /// Small dots strung out behind a pending bead along the path it has
+    /// just traveled. `nil`, the default, gives it none. As the particle
+    /// changes form, breaks up or fades, its followers fade with it.
+    public var followers: Followers?
+
+    /// The dots that follow a bead.
+    public struct Followers: Hashable, Sendable {
+        /// How many dots. The globe draws up to `maxCount`; a larger count
+        /// shows as that many.
+        public var count: Int
+        /// The dots' hue, 0 to 1 around the color wheel. They are drawn in a
+        /// pale shade of it.
+        public var hue: Float
+
+        /// The most dots drawn behind one bead.
+        public static let maxCount = 4
+
+        public init(count: Int, hue: Float) {
+            self.count = count
+            self.hue = hue
+        }
+    }
 
     public init(id: String, state: State = .pending, emphasis: Emphasis = .normal,
-                hue: Float? = nil, form: Form = .large) {
+                hue: Float? = nil, form: Form = .large, followers: Followers? = nil) {
         self.id = id
         self.state = state
         self.emphasis = emphasis
         self.hue = hue
         self.form = form
+        self.followers = followers
     }
 
     /// The most items of one list the globe considers: the first 64. Six are

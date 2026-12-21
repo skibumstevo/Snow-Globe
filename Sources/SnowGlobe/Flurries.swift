@@ -17,6 +17,29 @@ public struct SnowGlobeFlurry: Identifiable, Hashable, Sendable {
     public var hue: Float
     /// How deep the color is, from 0 (none) to 1.
     public var saturation: Float
+    /// One wide ripple sent out as the flurry begins: a thin ring in a
+    /// bead's shade of the flurry's hue that leaves once, widens to nine
+    /// times a bead's radius over `rippleDuration` and fades as it goes, so
+    /// that the moment shows by shape as well as by color. It is sent when
+    /// the flurry begins and only then. `nil`, the default, sends none.
+    public var ripple: Ripple?
+
+    /// Where a flurry's ripple leaves from.
+    public enum Ripple: Hashable, Sendable {
+        /// The middle of the globe.
+        case center
+        /// The particle of the context item with this id, wherever it is
+        /// as the ring widens. Nothing is drawn while that item has no
+        /// particle; if it gets one before the ring is over, the ring shows
+        /// from then on.
+        case item(String)
+    }
+
+    /// How long a flurry's ripple takes to widen and fade, in seconds.
+    public static let rippleDuration: TimeInterval = 1.6
+    /// The most ripples drawn at once. A ripple begun while this many are
+    /// running takes the place of the oldest.
+    public static let maxRipples = 4
 
     /// How long a flurry lasts, in seconds, from the moment it begins.
     // The shader's FLURRY_DURATION is the same number.
@@ -25,10 +48,11 @@ public struct SnowGlobeFlurry: Identifiable, Hashable, Sendable {
     // The shader has no copy: it is given each flurry's own.
     public static let defaultSaturation: Float = 0.6
 
-    public init(id: String, hue: Float, saturation: Float = defaultSaturation) {
+    public init(id: String, hue: Float, saturation: Float = defaultSaturation, ripple: Ripple? = nil) {
         self.id = id
         self.hue = hue
         self.saturation = saturation
+        self.ripple = ripple
     }
 
     /// The most flurries of one list the globe considers: the last 16, the
@@ -76,11 +100,24 @@ struct Flurries {
     /// comes around again only 64 flurries later, long after the last one faded.
     static let numberCycle = 64
 
+    /// A flurry's ripple that has begun.
+    struct Ripple: Equatable {
+        let origin: SnowGlobeFlurry.Ripple
+        /// Its flurry's hue, 0..<1.
+        let hue: Float
+        /// The renderer's simulation time when it began.
+        let start: Double
+    }
+
     /// Begun and not yet forgotten, oldest first: those listed, and of the
     /// others those that can still be drawn (see `forgetWhatCannotBeDrawn`).
     /// So no more than `SnowGlobeFlurry.maxListed + shown`, however the
     /// host's lists change.
     private(set) var begun: [Begun] = []
+    /// The ripples begun, oldest first: at most `SnowGlobeFlurry.maxRipples`.
+    /// Those that are over stay in the list until the next list is applied;
+    /// `ripples(at:)` leaves them out.
+    private(set) var ripples: [Ripple] = []
     private var listed = Set<String>()
     private var lastNumber = 0
 
@@ -101,9 +138,21 @@ struct Flurries {
             lastNumber = lastNumber % Self.numberCycle + 1
             begun.append(Begun(id: flurry.id, hue: hue, saturation: min(1, max(0, flurry.saturation)),
                                start: now, number: lastNumber))
+            if let origin = flurry.ripple { ripples.append(Ripple(origin: origin, hue: hue, start: now)) }
         }
         listed = names
         forgetWhatCannotBeDrawn(at: now)
+        ripples.removeAll { Self.isOver($0, at: now) }
+        ripples.removeFirst(max(0, ripples.count - SnowGlobeFlurry.maxRipples))
+    }
+
+    private static func isOver(_ ripple: Ripple, at now: Double) -> Bool {
+        now >= ripple.start + SnowGlobeFlurry.rippleDuration
+    }
+
+    /// The ripples running at `now`, oldest first.
+    func ripples(at now: Double) -> [Ripple] {
+        ripples.filter { !Self.isOver($0, at: now) }
     }
 
     /// Forget each flurry that is not listed and can no longer be drawn: one

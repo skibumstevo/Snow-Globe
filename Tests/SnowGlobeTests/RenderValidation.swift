@@ -1534,6 +1534,139 @@ enum RenderValidation {
     /// begun together both show; a globe's second flurry colors other grains
     /// than its first; and a flurry at saturation 0.9 is deeper than one at
     /// the default.
+    /// A flurry's wide ripple, drawn by two globes made alike, one given the
+    /// flurry with its ripple and one without: where the ring is at a given
+    /// age, from a particle and from the middle, and that nothing is left of
+    /// it after `SnowGlobeFlurry.rippleDuration`, nor drawn for an item
+    /// without a particle. The snow is hidden; what differs is the ring.
+    static func checkWideRipples(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        let blue: Float = 0.60
+        func point(_ pixel: Int) -> SIMD2<Float> { SIMD2(Float(pixel%width),Float(pixel/width)) }
+        func advance(_ renderer: ParticleRenderer,_ seconds: Double) throws {
+            try TestGPU.advance(renderer, steps: Int((seconds/Double(ParticleRenderer.fixedStep)).rounded()))
+        }
+        func made(dark: Float = 1, cloud: Bool = false, items: [SnowGlobeContextItem]) throws -> ParticleRenderer {
+            let renderer = try ParticleRenderer(initialDark: dark)
+            renderer.cloud = cloud
+            renderer.targetContextItems = items
+            try advance(renderer, 1.5)
+            return renderer
+        }
+        func frame(_ renderer: ParticleRenderer,_ name: String) throws -> [Float] {
+            let snow = renderer.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+            for id in 0..<ParticleRenderer.particleCount { snow[id].position.w = 0 }
+            return try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),width: width,height: height,
+                                trailLength: 0,retainLinearPixels: true).linearPixels!
+        }
+        /// How much each pixel of `a` differs from `b`.
+        func change(_ a: [Float],_ b: [Float]) -> [Float] {
+            (0..<width*height).map { pixel in
+                simd_distance(SIMD3(a[pixel*4],a[pixel*4+1],a[pixel*4+2]),SIMD3(b[pixel*4],b[pixel*4+1],b[pixel*4+2]))
+            }
+        }
+        /// Where a point of the globe is drawn, in pixels, and the core
+        /// radius of a bead there as the ripple takes it.
+        func place(_ x: SIMD3<Float>) -> (center: SIMD2<Float>, core: Float) {
+            let globeRadius = Float(min(width,height))*ParticleRenderer.globeRadiusFraction
+            let perspective = 3.8/(3.8-x.z)
+            let t = min(1,max(0,(x.z+0.8)/1.6)), front = t*t*(3-2*t)
+            let core = max(5*2,globeRadius*0.053)*ContextParticles.beadSize*perspective*(0.85+0.25*front)
+            return (SIMD2(Float(width)/2+x.x*perspective*globeRadius,Float(height)/2-x.y*perspective*globeRadius),core)
+        }
+        /// The radius of the brightest ring of pixels one pixel wide about `center`.
+        func ringRadius(_ change: [Float],about center: SIMD2<Float>) -> (radius: Float, peak: Float) {
+            var sums = [Float](repeating: 0,count: width), counts = [Float](repeating: 0,count: width)
+            for pixel in change.indices {
+                let bin = Int(simd_distance(point(pixel),center))
+                if bin < width { sums[bin] += change[pixel]; counts[bin] += 1 }
+            }
+            let means = zip(sums,counts).map { $0/max($1,1) }
+            let peak = means.max()!
+            return (Float(means.firstIndex(of: peak)!)+0.5,peak)
+        }
+        func body(_ renderer: ParticleRenderer) -> SIMD3<Float> {
+            let p = renderer.contextBodies.contents().bindMemory(to: ContextBody.self,capacity: ContextParticles.slotCount)[0].position
+            return SIMD3(p.x,p.y,p.z)
+        }
+        func expectedRadius(core: Float, age: Double) -> Float {
+            let phase = Float(age/SnowGlobeFlurry.rippleDuration)
+            return core*(1+8*(1-(1-phase)*(1-phase)))
+        }
+
+        // From a particle: a bead, 0.5 s into the ring.
+        let bead = [SnowGlobeContextItem(id: "a",hue: blue,form: .bead)]
+        let with = try made(items: bead), without = try made(items: bead)
+        with.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue,ripple: .item("a"))]
+        without.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue)]
+        try require(with.wideRipples().count == 1 && without.wideRipples().isEmpty,
+                    "The globes were given \(with.wideRipples().count) and \(without.wideRipples().count) ripples")
+        try advance(with,0.5); try advance(without,0.5)
+        try require(simd_distance(body(with),body(without)) < 1e-4,"The globes did not put their particles at the same place")
+        let fromBead = change(try frame(with,"wide-ripple-bead"),try frame(without,"wide-ripple-bead-without"))
+        let beadPlace = place(body(with))
+        let beadRing = ringRadius(fromBead,about: beadPlace.center)
+        let beadExpected = expectedRadius(core: beadPlace.core,age: 0.5)
+        print("Wide ripple from a bead at 0.5 s: brightest at \(beadRing.radius) px (\(beadRing.peak)), expected \(beadExpected) px, core \(beadPlace.core) px")
+        try require(beadRing.peak > 0.05,"The ring from the bead lit nothing: \(beadRing.peak)")
+        try require(abs(beadRing.radius-beadExpected) <= 2,"The ring from the bead is at \(beadRing.radius) px, not \(beadExpected)")
+
+        // Gone after its duration, and then nothing differs at all.
+        try advance(with,SnowGlobeFlurry.rippleDuration-0.5+0.05); try advance(without,SnowGlobeFlurry.rippleDuration-0.5+0.05)
+        try require(with.wideRipples().isEmpty,"A ripple is still drawn after its duration")
+        let after = change(try frame(with,"wide-ripple-after"),try frame(without,"wide-ripple-after-without")).max()!
+        try require(after == 0,"After its duration the ripple's globe differs by \(after)")
+
+        // From the middle, for a large particle as for none: a bead's core at the middle.
+        let large = [SnowGlobeContextItem(id: "a",hue: 0.33)]
+        let middle = try made(items: large), plain = try made(items: large)
+        middle.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue,ripple: .center)]
+        plain.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue)]
+        try advance(middle,0.8); try advance(plain,0.8)
+        let fromMiddle = change(try frame(middle,"wide-ripple-middle"),try frame(plain,"wide-ripple-middle-without"))
+        let middlePlace = place(.zero)
+        let middleRing = ringRadius(fromMiddle,about: middlePlace.center)
+        let middleExpected = expectedRadius(core: middlePlace.core,age: 0.8)
+        print("Wide ripple from the middle at 0.8 s: brightest at \(middleRing.radius) px (\(middleRing.peak)), expected \(middleExpected) px")
+        try require(middleRing.peak > 0.03,"The ring from the middle lit nothing: \(middleRing.peak)")
+        try require(abs(middleRing.radius-middleExpected) <= 2,"The ring from the middle is at \(middleRing.radius) px, not \(middleExpected)")
+
+        // From an id that has no particle: nothing.
+        let nobody = try made(items: large), alone = try made(items: large)
+        nobody.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue,ripple: .item("nobody"))]
+        alone.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue)]
+        try advance(nobody,0.5); try advance(alone,0.5)
+        try require(nobody.wideRipples().isEmpty,"A ripple from an item without a particle was drawn")
+        let noParticle = change(try frame(nobody,"wide-ripple-nobody"),try frame(alone,"wide-ripple-nobody-without")).max()!
+        try require(noParticle == 0,"A ripple from an item without a particle changed the frame by \(noParticle)")
+        // The item arrives within the ring's time: it shows from then, at the phase it has.
+        nobody.targetContextItems = large+[SnowGlobeContextItem(id: "nobody",hue: blue,form: .bead)]
+        try advance(nobody,0.1)
+        let late = nobody.wideRipples()
+        try require(late.count == 1 && abs(late[0].y-Float(0.6/SnowGlobeFlurry.rippleDuration)) < 0.01,
+                    "A ripple whose item arrived late is drawn as \(late)")
+
+        // The light appearance and the cloud draw it too.
+        for (name,dark,cloud) in [("light",Float(0),false),("cloud",Float(1),true)] {
+            let shown = try made(dark: dark,cloud: cloud,items: []), bare = try made(dark: dark,cloud: cloud,items: [])
+            shown.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue,ripple: .center)]
+            bare.targetFlurries = [SnowGlobeFlurry(id: "f",hue: blue)]
+            try advance(shown,0.5); try advance(bare,0.5)
+            let ring = ringRadius(change(try frame(shown,"wide-ripple-\(name)"),try frame(bare,"wide-ripple-\(name)-without")),
+                                  about: place(.zero).center)
+            let expected = expectedRadius(core: place(.zero).core,age: 0.5)
+            print("Wide ripple from the middle, \(name), at 0.5 s: brightest at \(ring.radius) px (\(ring.peak)), expected \(expected) px")
+            try require(ring.peak > 0.03 && abs(ring.radius-expected) <= 2,
+                        "In the \(name) the ring from the middle is at \(ring.radius) px (\(ring.peak)), not \(expected)")
+        }
+
+        // A globe that is reset begins the listed flurry's ripple again.
+        try with.reset()
+        try require(with.wideRipples().count == 1 && with.wideRipples()[0].y == 0,
+                    "A reset globe's ripple is \(with.wideRipples())")
+    }
+
     static func checkFlurries(in output: URL) throws {
         try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
         let width = 600, height = 600

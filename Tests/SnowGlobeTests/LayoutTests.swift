@@ -37,6 +37,7 @@ final class LayoutTests: XCTestCase {
         next("RELEASE_EXPONENT / releaseExponent", ContextParticles.releaseExponent)
         next("CONTEXT_SLOTS / slotCount", Float(ContextParticles.slotCount))
         next("FLURRY_DURATION / SnowGlobeFlurry.duration", Float(SnowGlobeFlurry.duration))
+        next("CONTEXT_BEAD_SIZE / beadSize", ContextParticles.beadSize)
         XCTAssertEqual(ParticleRenderer.particleCount, 2 * Int(ParticleRenderer.baseParticleCount), "Two banks")
         XCTAssertEqual(Float(ParticleRenderer.mainStreamParticles) + 4 * ringParticles,
                        ParticleRenderer.baseParticleCount, "Main stream and four rings fill a bank")

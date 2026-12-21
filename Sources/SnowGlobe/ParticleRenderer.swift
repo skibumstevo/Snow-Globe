@@ -220,6 +220,8 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     /// The context particles' trails with a ring's middle cleared of its own
     /// trail, used with contextShapesPipeline.
     private let contextShapesTrailPipeline: MTLRenderPipelineState
+    /// The flurries' wide ripples, drawn after the context particles while one runs.
+    private let wideRipplePipeline: MTLRenderPipelineState
     private let globePipeline: MTLRenderPipelineState
     private let particlePipeline: MTLRenderPipelineState
     private let trailPipeline: MTLRenderPipelineState
@@ -262,7 +264,8 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     //   advanceContextItems  0 bodies, 1 uniforms, 2 slots, 3 context history
     // LayoutTests checks these through Metal's reflection. Render passes: the
     // vertex functions take particles 0, uniforms 1, history or context slots 2,
-    // speech levels or context history 3, fragment state 4; the fragment
+    // speech levels or context history 3, fragment state 4 (a flurry's wide
+    // ripples take context bodies 0, uniforms 1 and their own list 2); the fragment
     // functions take uniforms 0 and textures 0 (scene) and 1 (backdrop).
     private let inFlight = DispatchSemaphore(value: 3)
 
@@ -486,6 +489,7 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
         contextTrailPipeline = try render(vertex: "contextTrailVertex", fragment: "trailFragment", blend: true)
         contextShapesTrailPipeline = try render(vertex: "contextShapedTrailVertex", fragment: "contextShapedTrailFragment",
                                                 blend: true)
+        wideRipplePipeline = try render(vertex: "wideRippleVertex", fragment: "wideRippleFragment", blend: true)
 
         func buffer(_ length: Int, _ label: String) throws -> MTLBuffer {
             guard let buffer = device.makeBuffer(length: length, options: .storageModeShared) else {
@@ -847,6 +851,30 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
             }
             encoder.setRenderPipelineState(shapes ? contextShapesPipeline : contextPipeline)
             encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 6,instanceCount: ContextParticles.slotCount)
+        }
+        let ripples = wideRipples()
+        if !ripples.isEmpty {
+            encoder.setRenderPipelineState(wideRipplePipeline)
+            encoder.setVertexBuffer(contextBodies,offset: 0,index: 0)
+            encoder.setVertexBytes(&u,length: MemoryLayout<Uniforms>.stride,index: 1)
+            ripples.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!,length: $0.count,index: 2) }
+            encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 6,instanceCount: ripples.count)
+        }
+    }
+
+    /// The flurries' ripples to draw now, as the shader's WideRipple takes
+    /// them: the slot of the particle each leaves from (-1 for the middle of
+    /// the globe), its phase from 0 to 1, and its hue. One that leaves from
+    /// an item without a particle is left out until the item has one.
+    func wideRipples() -> [SIMD4<Float>] {
+        flurries.ripples(at: simulationTime).compactMap { ripple in
+            var slot: Float = -1
+            if case .item(let id) = ripple.origin {
+                guard let found = contexts.entries.first(where: { $0.id == id })?.slot else { return nil }
+                slot = Float(found)
+            }
+            let phase = (simulationTime-ripple.start)/SnowGlobeFlurry.rippleDuration
+            return SIMD4(slot, Float(phase), ripple.hue, 0)
         }
     }
 

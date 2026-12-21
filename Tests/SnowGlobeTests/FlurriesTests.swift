@@ -202,4 +202,45 @@ final class FlurriesTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(most, bound)
     }
+
+    // MARK: The wide ripple
+
+    func testARippleBeginsWithItsFlurryAndOnlyThen() {
+        var flurries = Flurries()
+        let rippled = SnowGlobeFlurry(id: "a", hue: 1.25, ripple: .item("session"))
+        flurries.reconcile([rippled], now: 3)
+        XCTAssertEqual(flurries.ripples(at: 3), [Flurries.Ripple(origin: .item("session"), hue: 0.25, start: 3)],
+                       "The ripple takes its flurry's hue, brought round the wheel")
+        for tenth in 1...15 {
+            flurries.reconcile([rippled], now: 3 + Double(tenth) / 10)
+        }
+        XCTAssertEqual(flurries.ripples.map(\.start), [3], "A name that stayed listed sent a second ripple")
+        XCTAssertEqual(flurries.ripples(at: 3 + SnowGlobeFlurry.rippleDuration - 0.01).count, 1)
+        XCTAssertTrue(flurries.ripples(at: 3 + SnowGlobeFlurry.rippleDuration).isEmpty, "The ripple outlasted its duration")
+        flurries.reconcile([rippled], now: 10)
+        XCTAssertTrue(flurries.ripples.isEmpty, "An over ripple was kept")
+    }
+
+    func testAFlurryWithoutARippleSendsNone() {
+        var flurries = Flurries()
+        flurries.reconcile([flurry("a"), SnowGlobeFlurry(id: "b", hue: .nan, ripple: .center)], now: 0)
+        XCTAssertEqual(flurries.begun.map(\.id), ["a"])
+        XCTAssertTrue(flurries.ripples(at: 0).isEmpty, "A flurry without a ripple, or no flurry, sent one")
+    }
+
+    func testAFifthRippleTakesTheOldestsPlace() {
+        var flurries = Flurries()
+        var listed: [SnowGlobeFlurry] = []
+        for index in 0..<5 {
+            listed.append(SnowGlobeFlurry(id: "\(index)", hue: 0.1, ripple: .center))
+            flurries.reconcile(listed, now: Double(index) / 10)
+        }
+        XCTAssertEqual(flurries.ripples(at: 0.4).map(\.start), [0.1, 0.2, 0.3, 0.4])
+
+        // Five begun in one list: the last four.
+        var together = Flurries()
+        together.reconcile((0..<5).map { SnowGlobeFlurry(id: "\($0)", hue: Float($0) / 10, ripple: .item("\($0)")) }, now: 0)
+        XCTAssertEqual(together.ripples(at: 0).map(\.origin), (1..<5).map { .item("\($0)") })
+        XCTAssertEqual(SnowGlobeFlurry.maxRipples, 4)
+    }
 }

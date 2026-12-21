@@ -390,6 +390,13 @@ constant float CONTEXT_RIPPLE_STRENGTH = 0.85;
 constant float CONTEXT_RIPPLE_RISE = 0.06;
 constant float CONTEXT_RIPPLE_FADE = 1.3;
 constant float CONTEXT_RIPPLE_LIGHT = 0.9;
+// A flurry's wide ripple (SnowGlobeFlurry.ripple, see wideRippleVertex) is
+// one such ring, sent once: from 1 to FLURRY_RIPPLE_REACH core radii of a
+// bead at its place, at FLURRY_RIPPLE_STRENGTH, over
+// SnowGlobeFlurry.rippleDuration (the CPU sends its phase), with the width,
+// rise, fade and light of the ripple above.
+constant float FLURRY_RIPPLE_REACH = 9.0;
+constant float FLURRY_RIPPLE_STRENGTH = 1.3;
 // A bead (look.w) is a lighter, brighter shade of its hue than a large
 // particle of that hue: less saturated and brighter by CONTEXT_BEAD_GAIN. In
 // the light appearance its pigment is fully saturated and darker than a large
@@ -399,6 +406,8 @@ constant float CONTEXT_BEAD_SATURATION = 0.70;
 constant float CONTEXT_BEAD_GAIN = 1.15;
 constant float CONTEXT_BEAD_PIGMENT_SATURATION = 1.0;
 constant float CONTEXT_BEAD_PIGMENT_VALUE = 0.55;
+// A bead's width as a fraction of a large particle's (ContextParticles.beadSize).
+constant float CONTEXT_BEAD_SIZE = 0.55;
 // Matches ContextParticles.releaseExponent: sparse first fragments, then a crumble.
 constant float RELEASE_EXPONENT = 0.6;
 
@@ -420,7 +429,7 @@ kernel void layoutProbe(device float *out [[buffer(0)]], uint id [[thread_positi
     out[i++] = SPEECH_SAMPLES; out[i++] = BANK_PARTICLES; out[i++] = TOTAL_PARTICLES;
     out[i++] = MAIN_STREAM_PARTICLES; out[i++] = RING_PARTICLES; out[i++] = COLLISION_ACTIVITY;
     out[i++] = GLOBE_RADIUS_FRACTION; out[i++] = FRAGMENT_AFTERGLOW; out[i++] = RELEASE_EXPONENT;
-    out[i++] = CONTEXT_SLOTS; out[i++] = FLURRY_DURATION;
+    out[i++] = CONTEXT_SLOTS; out[i++] = FLURRY_DURATION; out[i++] = CONTEXT_BEAD_SIZE;
     out[i++] = sizeof(Particle);
     out[i++] = __builtin_offsetof(Particle, position); out[i++] = __builtin_offsetof(Particle, velocity);
     out[i++] = __builtin_offsetof(Particle, orbit); out[i++] = __builtin_offsetof(Particle, appearance);
@@ -1836,4 +1845,60 @@ fragment float4 contextShapedTrailFragment(ContextTrailVertex in [[stage_in]], c
     float clear = smoothstep(CONTEXT_TRAIL_CLEAR,CONTEXT_TRAIL_CLEAR+CONTEXT_TRAIL_RAMP,length(in.head.xy));
     float kept = mix(1.0,clear,in.head.z);
     return float4(mix(lightGlow,darkGlow,in.dark)*coverage,coverage)*kept*globeCoverage(in.position.xy,u);
+}
+
+// ---- A flurry's wide ripple ------------------------------------------------
+// One thin ring that leaves a context particle, or the middle of the globe,
+// as a flurry begins (SnowGlobeFlurry.ripple), drawn after the context
+// particles while it runs. Its size is measured in the core radius a bead
+// would have where it leaves from, at rest: the particle's own size, its
+// pulse and its arrival do not change how far the ring goes. It takes the
+// flurry's hue in a bead's shade, lit as a context particle at that place,
+// and is clipped to the glass as they are. No other pipeline calls these
+// functions, so a globe without ripples is drawn exactly as before.
+struct WideRipple {
+    float4 a; // the particle's slot (-1: the middle of the globe), phase 0...1, hue, unused
+};
+struct WideRippleVertex {
+    float4 position [[position]];
+    float2 offset;  // from the ring's center, in pixels
+    float4 color;   // emitted color, opacity
+    float3 pigment; // the light appearance's
+    float dark;
+    float2 ring;    // core radius in pixels, phase
+};
+
+vertex WideRippleVertex wideRippleVertex(uint vertexID [[vertex_id]], uint index [[instance_id]],
+                                         device const ContextBody *bodies [[buffer(0)]],
+                                         constant Uniforms &u [[buffer(1)]],
+                                         constant WideRipple *ripples [[buffer(2)]]) {
+    WideRipple w = ripples[index];
+    float3 x = w.a.x < 0.0 ? float3(0) : bodies[uint(w.a.x)].position.xyz;
+    float globeRadius = globePixelRadius(u);
+    float front = smoothstep(-0.8,0.8,x.z);
+    float perspective = 3.8/(3.8-x.z);
+    float core = max(5.0*u.viewport.z,globeRadius*0.053)*CONTEXT_BEAD_SIZE*clamp(sqrt(u.controls.y/1.75),0.8,2.0)
+               *perspective*(0.85+0.25*front);
+    float2 corners[] = {float2(-1,-1),float2(1,-1),float2(-1,1),
+                        float2(-1,1),float2(1,-1),float2(1,1)};
+    float2 offset = corners[vertexID]*core*(FLURRY_RIPPLE_REACH+1.0);
+    float2 ndc = (project(x)*globeRadius+offset)*2.0/u.viewport.xy;
+    float3 color = hsv(w.a.z,CONTEXT_BEAD_SATURATION,1.0)*CONTEXT_BEAD_GAIN*contextLevel(u,front);
+    float3 pigment = hsv(w.a.z,CONTEXT_BEAD_PIGMENT_SATURATION,CONTEXT_BEAD_PIGMENT_VALUE*mix(0.62,0.86,front));
+    float opacity = mix(0.75,1.0,front)*mix(1.0,0.6,u.speechLight.w);
+    return {float4(ndc,0,1),offset,float4(color,opacity),pigment,u.timing.w,float2(core,w.a.y)};
+}
+
+fragment float4 wideRippleFragment(WideRippleVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
+    float core = in.ring.x, phase = in.ring.y;
+    float grow = 1.0-(1.0-phase)*(1.0-phase);
+    float radius = core*(1.0+(FLURRY_RIPPLE_REACH-1.0)*grow);
+    float width = max(CONTEXT_RIPPLE_WIDTH*core,CONTEXT_RIPPLE_MIN_PIXELS);
+    float fade = pow(1.0-phase,CONTEXT_RIPPLE_FADE)*smoothstep(0.0,CONTEXT_RIPPLE_RISE,phase);
+    float ripple = exp(-pow((length(in.offset)-radius)/width,2.0))*fade*FLURRY_RIPPLE_STRENGTH;
+    if (ripple < 0.0005) discard_fragment();
+    float4 dark = float4(in.color.rgb*ripple*in.color.a,min(0.98,ripple)*in.color.a);
+    float4 light = float4(in.pigment*ripple*CONTEXT_RIPPLE_LIGHT*in.color.a,
+                          min(0.97,ripple*CONTEXT_RIPPLE_LIGHT)*in.color.a);
+    return mix(light,dark,in.dark)*globeCoverage(in.position.xy,u);
 }
