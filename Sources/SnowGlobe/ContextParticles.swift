@@ -53,8 +53,12 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
     /// that is breaking up or fading keeps the form it had.
     public var form: Form
     /// Small dots strung out behind a pending bead along the path it has
-    /// just traveled. `nil`, the default, gives it none. As the particle
-    /// changes form, breaks up or fades, its followers fade with it.
+    /// just traveled, evenly spaced, one for each of `count`: a sign that
+    /// shows by shape as well as by color. `nil`, the default, gives it none;
+    /// so do a count of 0 or less and a hue that is not finite. Only a bead
+    /// has followers: they show while the item is pending with
+    /// `form: .bead`, and as the particle changes form, breaks up or fades
+    /// they fade with it. Each dot comes and goes over half a second.
     public var followers: Followers?
 
     /// The dots that follow a bead.
@@ -63,7 +67,7 @@ public struct SnowGlobeContextItem: Identifiable, Hashable, Sendable {
         /// shows as that many.
         public var count: Int
         /// The dots' hue, 0 to 1 around the color wheel. They are drawn in a
-        /// pale shade of it.
+        /// pale shade of it, nearly white.
         public var hue: Float
 
         /// The most dots drawn behind one bead.
@@ -147,9 +151,12 @@ struct ContextParticles {
     static let beadSize: Float = 0.55
     /// Rate of the ease between hues and between forms: 98% in 0.4 s.
     static let lookRate: Float = 10
-    /// An eased ring or ripple amount this close to where it is going is
-    /// taken there, so that one that has gone is exactly 0 and the particles
-    /// are drawn without rings and ripples again (see `hasRingOrRipple`).
+    /// Seconds a follower takes to come or go.
+    static let followerFade: Float = 0.5
+    /// An eased ring or ripple amount, or a follower, this close to where it
+    /// is going is taken there, so that one that has gone is exactly 0 and
+    /// the particles are drawn without rings, ripples and followers again
+    /// (see `hasRingOrRipple`).
     static let amountSnap: Float = 0.001
 
     enum Phase: Equatable {
@@ -189,6 +196,14 @@ struct ContextParticles {
         /// How strongly it sends out its ripple: eased toward 1 while pending
         /// with .attentionWithRipple, else toward 0, as the emphasis is.
         var rippleAmount: Float = 0
+        /// The followers asked for (SnowGlobeContextItem.followers): how many,
+        /// 0 to `Followers.maxCount`, and their hue, which is kept while they fade.
+        var askedFollowers = 0
+        var followerHue: Float = 0
+        /// How much each of the four followers shows, 0 to 1: moved toward 1
+        /// over `followerFade` while the particle is pending, asked to be a
+        /// bead and the follower is among those asked for, else toward 0.
+        var followers = SIMD4<Float>.zero
     }
 
     private(set) var entries: [Entry] = []
@@ -259,16 +274,19 @@ struct ContextParticles {
             if let item = pending[entries[index].id] {
                 entries[index].askedHue = Self.wrappedHue(item.hue)
                 entries[index].askedForm = item.form
+                entries[index].askFollowers(item.followers)
             }
         }
         var known = Set(entries.map(\.id))
         for item in items where item.state == .pending && known.insert(item.id).inserted {
             let asks = attention.contains(item.id)
             let asksRipple = ripple.contains(item.id)
-            entries.append(Entry(id: item.id, order: nextOrder, slot: nil, phase: .holding,
-                                 attention: asks, asksRipple: asksRipple, emphasis: asks ? 1 : 0,
-                                 askedHue: Self.wrappedHue(item.hue), askedForm: item.form,
-                                 rippleAmount: asksRipple ? 1 : 0))
+            var entry = Entry(id: item.id, order: nextOrder, slot: nil, phase: .holding,
+                              attention: asks, asksRipple: asksRipple, emphasis: asks ? 1 : 0,
+                              askedHue: Self.wrappedHue(item.hue), askedForm: item.form,
+                              rippleAmount: asksRipple ? 1 : 0)
+            entry.askFollowers(item.followers)
+            entries.append(entry)
             nextOrder += 1
         }
         // An item that arrives already committed was handled by a previous view or
@@ -329,6 +347,15 @@ struct ContextParticles {
             // The ripple comes and goes at the emphasis's rate.
             let ripple: Float = entries[index].phase == .holding && entries[index].asksRipple ? 1 : 0
             entries[index].rippleAmount = Self.eased(entries[index].rippleAmount, toward: ripple, by: 1-exp(-dt*8))
+            // Each follower comes and goes linearly, over followerFade, and is
+            // taken to where it is going once within amountSnap of it.
+            let bead = entries[index].phase == .holding && entries[index].askedForm == .bead
+            let shown = SIMD4<Float>(0, 1, 2, 3) .< SIMD4(repeating: Float(bead ? entries[index].askedFollowers : 0))
+            let followers = SIMD4<Float>(repeating: 0).replacing(with: 1, where: shown)
+            let step = dt/Self.followerFade
+            var next = simd_clamp(followers, entries[index].followers-step, entries[index].followers+step)
+            next.replace(with: followers, where: abs(followers-next) .< SIMD4(repeating: Self.amountSnap))
+            entries[index].followers = next
             if let slot = entries[index].slot {
                 entries[index].angle = (entries[index].angle + streamSpeed*Self.ringSpeeds[slot])
                     .truncatingRemainder(dividingBy: 2 * .pi)
@@ -434,4 +461,18 @@ struct ContextParticles {
     }
 
     func fragmentsActive(at now: Double) -> Bool { now < fragmentsActiveUntil }
+}
+
+extension ContextParticles.Entry {
+    /// Take the followers an item asks for: none for nil, a count of 0 or
+    /// less or a hue that is not finite; at most `Followers.maxCount`. The
+    /// hue last asked is kept while the followers fade.
+    mutating func askFollowers(_ followers: SnowGlobeContextItem.Followers?) {
+        guard let followers, followers.count > 0, let hue = ContextParticles.wrappedHue(followers.hue) else {
+            askedFollowers = 0
+            return
+        }
+        askedFollowers = min(followers.count, SnowGlobeContextItem.Followers.maxCount)
+        followerHue = hue
+    }
 }

@@ -1667,6 +1667,92 @@ enum RenderValidation {
                     "A reset globe's ripple is \(with.wideRipples())")
     }
 
+    /// A bead's followers, drawn by two globes made alike, one whose bead
+    /// asks for followers and one whose bead does not: the dots lie behind
+    /// the bead within the reach the numbers give, are pale in the dark
+    /// appearance and seen in the light one, are gone with the bead, and
+    /// nothing is drawn when none are asked. The snow is hidden.
+    static func checkFollowers(in output: URL) throws {
+        try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
+        let width = 600, height = 600
+        let blue: Float = 0.60, violet: Float = 0.76
+        func point(_ pixel: Int) -> SIMD2<Float> { SIMD2(Float(pixel%width),Float(pixel/width)) }
+        func advance(_ renderer: ParticleRenderer,_ seconds: Double) throws {
+            try TestGPU.advance(renderer, steps: Int((seconds/Double(ParticleRenderer.fixedStep)).rounded()))
+        }
+        func asking(_ count: Int?, form: SnowGlobeContextItem.Form = .bead) -> [SnowGlobeContextItem] {
+            [SnowGlobeContextItem(id: "a",hue: blue,form: form,followers: count.map { .init(count: $0,hue: violet) })]
+        }
+        func made(dark: Float = 1, _ items: [SnowGlobeContextItem]) throws -> ParticleRenderer {
+            let renderer = try ParticleRenderer(initialDark: dark)
+            renderer.targetContextItems = items
+            try advance(renderer, 2.5)
+            return renderer
+        }
+        func frame(_ renderer: ParticleRenderer,_ name: String) throws -> [Float] {
+            let snow = renderer.particles.contents().bindMemory(to: Particle.self,capacity: ParticleRenderer.particleCount)
+            for id in 0..<ParticleRenderer.particleCount { snow[id].position.w = 0 }
+            return try snapshot(renderer,url: output.appendingPathComponent("\(name).png"),width: width,height: height,
+                                trailLength: 0,retainLinearPixels: true).linearPixels!
+        }
+        func rgb(_ pixels: [Float],_ pixel: Int) -> SIMD3<Float> { SIMD3(pixels[pixel*4],pixels[pixel*4+1],pixels[pixel*4+2]) }
+        func change(_ a: [Float],_ b: [Float]) -> [Float] {
+            (0..<width*height).map { simd_distance(rgb(a,$0),rgb(b,$0)) }
+        }
+        /// Where the bead is drawn and its core radius, as contextCoreRadius takes it at rest.
+        func place(_ renderer: ParticleRenderer) -> (center: SIMD2<Float>, core: Float) {
+            let x = renderer.contextBodies.contents().bindMemory(to: ContextBody.self,capacity: ContextParticles.slotCount)[0].position
+            let globeRadius = Float(min(width,height))*ParticleRenderer.globeRadiusFraction
+            let perspective = 3.8/(3.8-x.z)
+            let t = min(1,max(0,(x.z+0.8)/1.6)), front = t*t*(3-2*t)
+            let core = max(5*2,globeRadius*0.053)*ContextParticles.beadSize*perspective*(0.85+0.25*front)
+            return (SIMD2(Float(width)/2+x.x*perspective*globeRadius,Float(height)/2-x.y*perspective*globeRadius),core)
+        }
+
+        for count in [2,4] {
+            let with = try made(asking(count)), without = try made(asking(nil))
+            try require(with.followerDots().count == count && without.followerDots().isEmpty,
+                        "\(with.followerDots().count) and \(without.followerDots().count) followers were drawn, not \(count) and 0")
+            let withFrame = try frame(with,"followers-\(count)")
+            let dots = change(withFrame,try frame(without,"followers-\(count)-without"))
+            let bead = place(with)
+            let lit = dots.indices.filter { dots[$0] > 0.02 }
+            let distances = lit.map { simd_distance(point($0),bead.center)/bead.core }
+            let nearest = distances.min() ?? 0, farthest = distances.max() ?? 0
+            let reach = 2.2+1.6*Float(count-1)
+            print("\(count) followers: \(lit.count) pixels lit, from \(nearest) to \(farthest) core radii of the bead (core \(bead.core) px)")
+            try require(lit.count > 20*count,"\(count) followers lit \(lit.count) pixels")
+            try require(nearest > 2.2-0.58*2.5 && farthest < reach+0.58*2.5,
+                        "\(count) followers lie from \(nearest) to \(farthest) core radii from the bead, not within 2.2 to \(reach)")
+            // Pale in the dark appearance: the brightest change is nearly white.
+            let brightest = dots.indices.max { dots[$0] < dots[$1] }!
+            let color = rgb(withFrame,brightest)
+            let paleness = (color.max()-color.min())/max(color.max(),0.0001)
+            print("\(count) followers: the brightest pixel's color \(color), chroma over value \(paleness)")
+            try require(paleness < 0.35,"The followers are not pale: chroma over value \(paleness)")
+
+            // Gone with the bead: it becomes the large particle, in both globes.
+            with.targetContextItems = asking(count,form: .large)
+            without.targetContextItems = asking(nil,form: .large)
+            try advance(with,0.6); try advance(without,0.6)
+            try require(with.followerDots().isEmpty,"Followers are drawn on a particle that is no longer a bead")
+            let after = change(try frame(with,"followers-\(count)-gone"),try frame(without,"followers-\(count)-gone-without")).max()!
+            try require(after == 0,"With its bead gone the followers' globe differs by \(after)")
+        }
+
+        // None asked: nothing drawn at all.
+        let zero = try made(asking(0)), none = try made(asking(nil))
+        try require(zero.followerDots().isEmpty,"A count of 0 drew followers")
+        let nothing = change(try frame(zero,"followers-0"),try frame(none,"followers-none")).max()!
+        try require(nothing == 0,"A count of 0 changed the frame by \(nothing)")
+
+        // The light appearance shows them too.
+        let light = try made(dark: 0,asking(2)), lightWithout = try made(dark: 0,asking(nil))
+        let lightDots = change(try frame(light,"followers-light"),try frame(lightWithout,"followers-light-without"))
+        print("Followers in the light appearance: \(lightDots.filter { $0 > 0.02 }.count) pixels changed, at most \(lightDots.max()!)")
+        try require(lightDots.max()! > 0.1,"In the light appearance the followers changed at most \(lightDots.max()!)")
+    }
+
     static func checkFlurries(in output: URL) throws {
         try FileManager.default.createDirectory(at: output,withIntermediateDirectories: true)
         let width = 600, height = 600

@@ -220,7 +220,9 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     /// The context particles' trails with a ring's middle cleared of its own
     /// trail, used with contextShapesPipeline.
     private let contextShapesTrailPipeline: MTLRenderPipelineState
-    /// The flurries' wide ripples, drawn after the context particles while one runs.
+    /// The beads' followers, drawn after the context particles while one shows.
+    private let followerPipeline: MTLRenderPipelineState
+    /// The flurries' wide ripples, drawn after the followers while one runs.
     private let wideRipplePipeline: MTLRenderPipelineState
     private let globePipeline: MTLRenderPipelineState
     private let particlePipeline: MTLRenderPipelineState
@@ -264,8 +266,10 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
     //   advanceContextItems  0 bodies, 1 uniforms, 2 slots, 3 context history
     // LayoutTests checks these through Metal's reflection. Render passes: the
     // vertex functions take particles 0, uniforms 1, history or context slots 2,
-    // speech levels or context history 3, fragment state 4 (a flurry's wide
-    // ripples take context bodies 0, uniforms 1 and their own list 2); the fragment
+    // speech levels or context history 3, fragment state 4 (the followers
+    // take context bodies 0, uniforms 1, context slots 2, context history 3
+    // and their own list 4; a flurry's wide ripples take context bodies 0,
+    // uniforms 1 and their own list 2); the fragment
     // functions take uniforms 0 and textures 0 (scene) and 1 (backdrop).
     private let inFlight = DispatchSemaphore(value: 3)
 
@@ -489,6 +493,7 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
         contextTrailPipeline = try render(vertex: "contextTrailVertex", fragment: "trailFragment", blend: true)
         contextShapesTrailPipeline = try render(vertex: "contextShapedTrailVertex", fragment: "contextShapedTrailFragment",
                                                 blend: true)
+        followerPipeline = try render(vertex: "followerVertex", fragment: "followerFragment", blend: true)
         wideRipplePipeline = try render(vertex: "wideRippleVertex", fragment: "wideRippleFragment", blend: true)
 
         func buffer(_ length: Int, _ label: String) throws -> MTLBuffer {
@@ -852,6 +857,17 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
             encoder.setRenderPipelineState(shapes ? contextShapesPipeline : contextPipeline)
             encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 6,instanceCount: ContextParticles.slotCount)
         }
+        let followers = followerDots()
+        if !followers.isEmpty {
+            encoder.setRenderPipelineState(followerPipeline)
+            encoder.setVertexBuffer(contextBodies,offset: 0,index: 0)
+            encoder.setVertexBytes(&u,length: MemoryLayout<Uniforms>.stride,index: 1)
+            let slots = contextSlots
+            slots.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!,length: $0.count,index: 2) }
+            encoder.setVertexBuffer(contextHistory,offset: 0,index: 3)
+            followers.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!,length: $0.count,index: 4) }
+            encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 6,instanceCount: followers.count)
+        }
         let ripples = wideRipples()
         if !ripples.isEmpty {
             encoder.setRenderPipelineState(wideRipplePipeline)
@@ -860,6 +876,22 @@ final class ParticleRenderer: NSObject, MTKViewDelegate {
             ripples.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!,length: $0.count,index: 2) }
             encoder.drawPrimitives(type: .triangle,vertexStart: 0,vertexCount: 6,instanceCount: ripples.count)
         }
+    }
+
+    /// The followers to draw now, as the shader's Follower takes them: the
+    /// particle's slot, the follower's place behind it (0 the nearest), how
+    /// much it shows (eased in and out), and its hue. At most four for each
+    /// of the six particles.
+    func followerDots() -> [SIMD4<Float>] {
+        var dots: [SIMD4<Float>] = []
+        for entry in contexts.entries {
+            guard let slot = entry.slot else { continue }
+            for place in 0..<SnowGlobeContextItem.Followers.maxCount where entry.followers[place] > 0 {
+                let shown = entry.followers[place]
+                dots.append(SIMD4(Float(slot), Float(place), shown*shown*(3-2*shown), entry.followerHue))
+            }
+        }
+        return dots
     }
 
     /// The flurries' ripples to draw now, as the shader's WideRipple takes

@@ -408,6 +408,21 @@ constant float CONTEXT_BEAD_PIGMENT_SATURATION = 1.0;
 constant float CONTEXT_BEAD_PIGMENT_VALUE = 0.55;
 // A bead's width as a fraction of a large particle's (ContextParticles.beadSize).
 constant float CONTEXT_BEAD_SIZE = 0.55;
+// A bead's followers (SnowGlobeContextItem.followers, see followerVertex):
+// small dots, each FOLLOWER_SIZE of the bead's core radius but never under
+// FOLLOWER_MIN_PIXELS pixels, the first FOLLOWER_FIRST core radii behind it
+// along the path it has traveled and the others FOLLOWER_SPACING apart. They
+// are a pale shade of their hue, FOLLOWER_SATURATION, so that they read as
+// white with a breath of it; in the light appearance they are a pigment of
+// FOLLOWER_PIGMENT_SATURATION at FOLLOWER_PIGMENT_VALUE of a large
+// particle's value, darker than the snow, so that they show on it in gray too.
+constant float FOLLOWER_SIZE = 0.58;
+constant float FOLLOWER_MIN_PIXELS = 1.2;
+constant float FOLLOWER_FIRST = 2.2;
+constant float FOLLOWER_SPACING = 1.6;
+constant float FOLLOWER_SATURATION = 0.24;
+constant float FOLLOWER_PIGMENT_SATURATION = 0.50;
+constant float FOLLOWER_PIGMENT_VALUE = 0.35;
 // Matches ContextParticles.releaseExponent: sparse first fragments, then a crumble.
 constant float RELEASE_EXPONENT = 0.6;
 
@@ -1845,6 +1860,85 @@ fragment float4 contextShapedTrailFragment(ContextTrailVertex in [[stage_in]], c
     float clear = smoothstep(CONTEXT_TRAIL_CLEAR,CONTEXT_TRAIL_CLEAR+CONTEXT_TRAIL_RAMP,length(in.head.xy));
     float kept = mix(1.0,clear,in.head.z);
     return float4(mix(lightGlow,darkGlow,in.dark)*coverage,coverage)*kept*globeCoverage(in.position.xy,u);
+}
+
+// ---- A bead's followers ----------------------------------------------------
+// Up to four small dots behind a bead, one for each follower its item asks
+// for, drawn after the context particles while one shows. Each sits on the
+// path the bead has traveled on the screen, found by walking its recorded
+// path from the bead back, and takes the depth of the point it sits at. A
+// bead that has not yet traveled that far has the dot where its path ends.
+// A dot shows as far as the particle is a bead, is present and has not
+// broken up, so the dots fade with the bead. No other pipeline calls these
+// functions, so a globe without followers is drawn exactly as before.
+struct Follower {
+    float4 a; // the particle's slot, the dot's place behind it (0 the nearest), how much it shows 0...1, hue
+};
+struct FollowerVertex {
+    float4 position [[position]];
+    float2 offset;  // from the dot's center, in pixels
+    float radius;   // the dot's radius in pixels
+    float4 color;   // emitted color, opacity
+    float3 pigment; // the light appearance's
+    float dark;
+};
+
+vertex FollowerVertex followerVertex(uint vertexID [[vertex_id]], uint index [[instance_id]],
+                                     device const ContextBody *bodies [[buffer(0)]],
+                                     constant Uniforms &u [[buffer(1)]],
+                                     constant ContextSlot *slots [[buffer(2)]],
+                                     device const float4 *history [[buffer(3)]],
+                                     constant Follower *followers [[buffer(4)]]) {
+    Follower f = followers[index];
+    uint slot = uint(f.a.x);
+    ContextSlot s = slots[slot];
+    if (s.orbit.y < 0.003 || s.orbit.z < 0.003) {
+        return {float4(2,2,0,1),float2(0),0,float4(0),float3(0),u.timing.w};
+    }
+    float3 x = bodies[slot].position.xyz;
+    float globeRadius = globePixelRadius(u);
+    float core = contextCoreRadius(s,x,u);
+    float2 previous = project(x)*globeRadius;
+    float2 at = previous;
+    float depth = x.z;
+    float wanted = core*(FOLLOWER_FIRST+FOLLOWER_SPACING*f.a.y);
+    float traveled = 0.0;
+    for (uint age = 1; age < HISTORY_SAMPLES-1; age++) {
+        float4 point = contextPathSample(slot,float(age),history,u);
+        float2 p = project(point.xyz)*globeRadius;
+        float step = length(p-previous);
+        if (traveled+step >= wanted) {
+            at = mix(previous,p,(wanted-traveled)/max(step,0.0001));
+            depth = point.z;
+            break;
+        }
+        traveled += step;
+        previous = p;
+        at = p;
+        depth = point.z;
+    }
+    float radius = max(FOLLOWER_SIZE*core,FOLLOWER_MIN_PIXELS);
+    float2 corners[] = {float2(-1,-1),float2(1,-1),float2(-1,1),
+                        float2(-1,1),float2(1,-1),float2(1,1)};
+    float2 offset = corners[vertexID]*radius*2.5;
+    float2 ndc = (at+offset)*2.0/u.viewport.xy;
+    float front = smoothstep(-0.8,0.8,depth);
+    float3 color = hsv(f.a.w,FOLLOWER_SATURATION,1.0)*contextLevel(u,front);
+    float3 pigment = hsv(f.a.w,FOLLOWER_PIGMENT_SATURATION,FOLLOWER_PIGMENT_VALUE*mix(0.62,0.86,front));
+    float shown = f.a.z*s.look.w*s.orbit.z*contextOpacity(s,front,u);
+    return {float4(ndc,0,1),offset,radius,float4(color,shown),pigment,u.timing.w};
+}
+
+// A soft disc with a faint halo.
+fragment float4 followerFragment(FollowerVertex in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
+    float d = length(in.offset)/max(in.radius,0.0001);
+    float body = 1.0-smoothstep(0.7,1.1,d);
+    float halo = exp(-d*d*1.2)*0.25;
+    float coverage = clamp(body*0.95+halo,0.0,0.98)*in.color.a;
+    if (coverage < 0.001) discard_fragment();
+    float4 dark = float4(in.color.rgb*coverage,coverage);
+    float4 light = float4(in.pigment*coverage,coverage);
+    return mix(light,dark,in.dark)*globeCoverage(in.position.xy,u);
 }
 
 // ---- A flurry's wide ripple ------------------------------------------------

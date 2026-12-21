@@ -502,4 +502,73 @@ struct ContextParticlesTests {
         let later = steps(&tracker, from: 0, seconds: 0.5).slots.last!.map(\.orbit.w)
         #expect(Array(later.prefix(4)) == Array(hues.prefix(4)))
     }
+
+    // MARK: Followers
+
+    private func bead(_ id: String, _ followers: SnowGlobeContextItem.Followers?,
+                      form: SnowGlobeContextItem.Form = .bead) -> SnowGlobeContextItem {
+        SnowGlobeContextItem(id: id, hue: 0.6, form: form, followers: followers)
+    }
+
+    @Test func followersAreCountedCappedAndCheckedAsAsked() {
+        var tracker = ContextParticles()
+        tracker.reconcile([bead("two", .init(count: 2, hue: 1.25)), bead("six", .init(count: 6, hue: 0.76)),
+                           bead("negative", .init(count: -1, hue: 0.76)), bead("nan", .init(count: 2, hue: .nan)),
+                           bead("none", nil)], now: 0)
+        let asked = tracker.entries.map(\.askedFollowers)
+        #expect(asked == [2, SnowGlobeContextItem.Followers.maxCount, 0, 0, 0])
+        #expect(tracker.entries[0].followerHue == 0.25, "The hue is taken round the wheel")
+        _ = run(&tracker, from: 0, seconds: 1)
+        #expect(tracker.entries.map(\.followers) == [SIMD4(1, 1, 0, 0), SIMD4(1, 1, 1, 1), .zero, .zero, .zero])
+    }
+
+    @Test func aFollowerComesAndGoesInHalfASecond() {
+        var tracker = ContextParticles()
+        tracker.reconcile([bead("a", .init(count: 3, hue: 0.76))], now: 0)
+        var now = run(&tracker, from: 0, seconds: 0.25)
+        let half = tracker.entries[0].followers
+        #expect(abs(half.x - 0.5) < 0.02 && half.x == half.y && half.y == half.z && half.w == 0, "\(half)")
+        now = run(&tracker, from: now, seconds: 0.26)
+        #expect(tracker.entries[0].followers == SIMD4(1, 1, 1, 0))
+        // One fewer: the last goes, the others stay.
+        tracker.reconcile([bead("a", .init(count: 2, hue: 0.76))], now: now)
+        now = run(&tracker, from: now, seconds: 0.25)
+        #expect(abs(tracker.entries[0].followers.z - 0.5) < 0.02 && tracker.entries[0].followers.x == 1)
+        now = run(&tracker, from: now, seconds: 0.26)
+        #expect(tracker.entries[0].followers == SIMD4(1, 1, 0, 0))
+    }
+
+    @Test func followersShowOnlyOnABeadAndGoWithIt() {
+        var tracker = ContextParticles()
+        tracker.reconcile([bead("large", .init(count: 2, hue: 0.76), form: .large),
+                           bead("ring", .init(count: 2, hue: 0.76), form: .ring),
+                           bead("bead", .init(count: 2, hue: 0.76)), bead("leaves", .init(count: 2, hue: 0.76))], now: 0)
+        var now = run(&tracker, from: 0, seconds: 1)
+        #expect(tracker.entries.map(\.followers.x) == [0, 0, 1, 1], "Followers showed on a particle that is no bead")
+
+        // The bead becomes the large particle that needs you; the other is removed.
+        tracker.reconcile([bead("bead", .init(count: 2, hue: 0.10), form: .large)], now: now)
+        #expect(tracker.entries.first { $0.id == "leaves" }?.phase == .removing)
+        now = run(&tracker, from: now, seconds: 0.25)
+        let fading = tracker.entries.first { $0.id == "bead" }!
+        #expect(abs(fading.followers.x - 0.5) < 0.02, "\(fading.followers)")
+        #expect(fading.followerHue == 0.10, "The hue last asked is the one kept")
+        now = run(&tracker, from: now, seconds: 0.26)
+        #expect(tracker.entries.first { $0.id == "bead" }!.followers == .zero)
+
+        // A bead that is committed breaks up, and its followers go too.
+        var breaking = ContextParticles()
+        breaking.reconcile([bead("a", .init(count: 1, hue: 0.76))], now: 0)
+        now = run(&breaking, from: 0, seconds: 1)
+        breaking.reconcile([SnowGlobeContextItem(id: "a", state: .committed)], now: now)
+        now = run(&breaking, from: now, seconds: 0.51)
+        #expect(breaking.entries.allSatisfy { $0.followers == .zero })
+    }
+
+    @Test func nothingNewIsKeptWhenNoFollowersAreAsked() {
+        var tracker = ContextParticles()
+        tracker.reconcile([bead("a", nil), SnowGlobeContextItem(id: "b")], now: 0)
+        _ = run(&tracker, from: 0, seconds: 1)
+        #expect(tracker.entries.allSatisfy { $0.askedFollowers == 0 && $0.followers == .zero })
+    }
 }
