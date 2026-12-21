@@ -190,8 +190,8 @@ final class GlobeMirrorTests: XCTestCase {
         XCTAssertEqual(GlobeMirrorState(encoded: odd.encoded)?.flurries, [SnowGlobeFlurry(id: "claude-2", hue: 0.1)])
     }
 
-    /// A bead's followers and a flurry's ripple come through as they were
-    /// sent, each left out where there is none. Followers are sent only
+    /// A particle's followers, whatever its form, and a flurry's ripple come
+    /// through as they were sent, each left out where there is none. Followers are sent only
     /// with a count of at least one and a hue that is a number, and no more
     /// of them than the globe draws; a ripple from a particle whose name
     /// would not be read is left off its flurry, which is still sent.
@@ -200,6 +200,9 @@ final class GlobeMirrorTests: XCTestCase {
             SnowGlobeContextItem(id: "claude-3", hue: 0.6, form: .bead, followers: SnowGlobeContextItem.Followers(count: 2, hue: 0.76)),
             SnowGlobeContextItem(id: "claude-4", hue: 0.6, form: .bead),
             SnowGlobeContextItem(id: "claude-5", hue: 0.6, form: .bead, followers: SnowGlobeContextItem.Followers(count: 4, hue: 0.76)),
+            SnowGlobeContextItem(id: "claude-9", hue: 0.42, form: .ring, followers: SnowGlobeContextItem.Followers(count: 1, hue: 0.76)),
+            SnowGlobeContextItem(id: "claude-10", emphasis: .attentionWithRipple, hue: 0.1,
+                                 followers: SnowGlobeContextItem.Followers(count: 3, hue: 0.76)),
         ], flurries: [
             SnowGlobeFlurry(id: "claude-6", hue: 0.6, saturation: 0.9, ripple: .item("claude-4")),
             SnowGlobeFlurry(id: "claude-7", hue: 0.42),
@@ -207,11 +210,12 @@ final class GlobeMirrorTests: XCTestCase {
         ], snowSaturation: 0)
         let read = try XCTUnwrap(GlobeMirrorState(encoded: shaped.encoded))
         XCTAssertEqual(read, shaped)
-        XCTAssertEqual(read.items.map { $0.followers?.count }, [2, nil, 4])
+        XCTAssertEqual(read.items.map { $0.followers?.count }, [2, nil, 4, 1, 3], "A ring's or a large particle's followers were lost")
         XCTAssertEqual(read.flurries.map(\.ripple), [.item("claude-4"), nil, .center])
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(shaped.encoded.utf8)) as? [String: Any])
         let items = try XCTUnwrap(object["items"] as? [[String: Any]])
-        XCTAssertEqual(items.map { ($0["followers"] as? [String: Any]).map { Set($0.keys) } }, [["count", "hue"], nil, ["count", "hue"]])
+        XCTAssertEqual(items.map { ($0["followers"] as? [String: Any]).map { Set($0.keys) } },
+                       [["count", "hue"], nil, ["count", "hue"], ["count", "hue"], ["count", "hue"]])
         let flurries = try XCTUnwrap(object["flurries"] as? [[String: Any]])
         XCTAssertEqual(flurries.map { $0["ripple"] as? [String: String] }, [["from": "item", "id": "claude-4"], nil, ["from": "center"]])
 
@@ -390,7 +394,7 @@ final class GlobeMirrorTests: XCTestCase {
         // The fullest message the app can send fits, with longer names than
         // it gives and every particle with all the followers drawn and every
         // flurry with a ripple from a particle (the app gives followers to
-        // six beads at most).
+        // the six placed particles at most).
         let fullest = GlobeMirrorState(activity: 1, isConnected: true, items: (1...GlobeMirrorState.maxItems).map {
             SnowGlobeContextItem(id: "claude-needs-you-\(1_000_000 + $0)", emphasis: .attention, hue: 0.123456789,
                                  followers: SnowGlobeContextItem.Followers(count: 4, hue: 0.123456789))

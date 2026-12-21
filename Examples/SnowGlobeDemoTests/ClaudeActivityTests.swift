@@ -1063,26 +1063,36 @@ final class ClaudeActivityTests: XCTestCase {
         XCTAssertEqual(again.flurries, [], "The setting made a flurry")
     }
 
-    /// Only a bead has followers: they are gone in the reading in which its
-    /// session needs you or finishes, and a session beyond the six places,
-    /// which has no bead, gives none to another. A count for a key that no
-    /// session has is not used.
-    func testOnlyABeadHasFollowers() {
+    /// The followers stay with the session: its particle keeps them under the
+    /// same name as the bead comes to need you or finishes while its
+    /// sub-agents still write, and loses them when they stop. A session
+    /// beyond the six places, which has no particle, gives none to another.
+    /// A count for a key that no session has is not used.
+    func testASessionsParticleKeepsItsFollowersWhateverItIs() {
         var mapper = ClaudeActivityMapper()
         mapper.differentiatesWithoutColor = true
-        _ = mapper.update(reading([session("a", .busy), session("b", .busy)], helpers: ["a": 2, "b": 1]), now: start)
+        let working = mapper.update(reading([session("a", .busy), session("b", .busy)], helpers: ["a": 2, "b": 1]),
+                                    now: start)
+        XCTAssertEqual(working.contextItems.map { $0.followers?.count }, [2, 1])
         let changed = mapper.update(reading([session("a", .waiting), session("b", .idle)], helpers: ["a": 2, "b": 1]),
                                     now: start + 1)
-        XCTAssertEqual(changed.contextItems.map(\.id), ["claude-1", "claude-2"], "Precondition: the same particles")
-        XCTAssertEqual(changed.contextItems.map(\.followers), [nil, nil], "A needs-you or finished particle has followers")
+        XCTAssertEqual(changed.contextItems, [
+            SnowGlobeContextItem(id: "claude-1", emphasis: .attentionWithRipple, hue: ClaudeLook.needsYouHue,
+                                 followers: followers(2)),
+            SnowGlobeContextItem(id: "claude-2", hue: ClaudeLook.finishedHue, form: .ring, followers: followers(1)),
+        ], "The needs-you and the finished particle did not keep their sessions' followers")
         XCTAssertEqual(changed.helpers, 3, "Precondition: the sub-agents are still counted")
+        let fewer = mapper.update(reading([session("a", .waiting), session("b", .idle)], helpers: ["a": 1]),
+                                  now: start + 2)
+        XCTAssertEqual(fewer.contextItems.map(\.id), ["claude-1", "claude-2"], "Precondition: the same particles")
+        XCTAssertEqual(fewer.contextItems.map { $0.followers?.count }, [1, nil])
 
         var crowded = ClaudeActivityMapper()
         crowded.differentiatesWithoutColor = true
         let keys = (0..<7).map { "s\($0)" }
         let seven = crowded.update(reading(keys.map { session($0, .busy) }, helpers: ["s6": 3, "gone": 2, "": 1]), now: start)
         XCTAssertEqual(seven.contextItems, (1...6).map { bead("claude-\($0)") },
-                       "The seventh session's sub-agents, or a session that is not open, gave a bead followers")
+                       "The seventh session's sub-agents, or a session that is not open, gave a particle followers")
     }
 
     /// With the setting on, the newest flurry of a reading carries its one
@@ -1170,6 +1180,10 @@ final class ClaudeActivityTests: XCTestCase {
             let off = plain.update(reading(sessions, helpers: helpers), now: start + 2 * Double(index))
             let on = shaped.update(reading(sessions, helpers: helpers), now: start + 2 * Double(index))
             XCTAssertTrue(off.contextItems.allSatisfy { $0.followers == nil }, "Reading \(index)")
+            if index == 2 {
+                XCTAssertEqual(on.contextItems.map { $0.followers?.count }, [1, 4, 9],
+                               "Precondition: the needs-you, the finished and the working particle have followers")
+            }
             XCTAssertTrue(off.flurries.allSatisfy { $0.ripple == nil }, "Reading \(index)")
             // The setting's shapes taken away, the rest is the same.
             var plainShapes = on

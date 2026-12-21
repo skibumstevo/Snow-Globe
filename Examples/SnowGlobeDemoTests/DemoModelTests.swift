@@ -293,8 +293,8 @@ final class DemoModelTests: XCTestCase {
     /// The key's help says what the row does not show, for the mode in force.
     func testTheKeysHelpFollowsTheMode() {
         XCTAssertEqual(Sign.help(differentiatingWithoutColor: false), "Working: a small blue bead. Needs you: amber, pulsing. Finished: mint, steady. The harder Claude works, the more snow flies. For a few seconds after a change, flecks of snow take its color. Violet in the crossing rings: sub-agents at work.")
-        XCTAssertEqual(Sign.help(differentiatingWithoutColor: true), "Working: a small bead. Needs you: solid, with a ripple. Finished: an open ring. The harder Claude works, the more snow flies. After a change, one wide ripple leaves the session's particle, or the middle of the globe. A working session's sub-agents are small dots behind its bead, up to four.")
-        XCTAssertEqual(Sign.switchHelp, "Show what the globe says by shape as well as color: a session that needs you sends out a ripple, one that has finished is an open ring, a change sends one wide ripple, and sub-agents are dots behind their session's bead. The colors stay. Follows the setting of the same name in System Settings › Accessibility › Display until you change it here.")
+        XCTAssertEqual(Sign.help(differentiatingWithoutColor: true), "Working: a small bead. Needs you: solid, with a ripple. Finished: an open ring. The harder Claude works, the more snow flies. After a change, one wide ripple leaves the session's particle, or the middle of the globe. A session's sub-agents at work are small dots behind its particle, up to four.")
+        XCTAssertEqual(Sign.switchHelp, "Show what the globe says by shape as well as color: a session that needs you sends out a ripple, one that has finished is an open ring, a change sends one wide ripple, and sub-agents are dots behind their session's particle. The colors stay. Follows the setting of the same name in System Settings › Accessibility › Display until you change it here.")
         XCTAssertEqual(Sign.allCases.map(\.name), ["Working", "Needs you", "Finished"])
     }
 

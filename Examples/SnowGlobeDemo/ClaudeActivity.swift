@@ -556,8 +556,8 @@ struct ClaudeGlobeState: Equatable {
 ///
 /// With `differentiatesWithoutColor`, what the globe says shows in shape as
 /// well as color: the needs-you particle also sends out a ripple, and the
-/// finished one is an open ring; a working session's bead has its
-/// sub-agents as followers (below); and a reading that makes flurries sends
+/// finished one is an open ring; a session's particle has its sub-agents
+/// as followers (below); and a reading that makes flurries sends
 /// one wide ripple with its newest flurry (below). A change of the setting
 /// shows at the next reading, on the same particles under the same names;
 /// it makes no flurry and no breakup. Without it, no item has followers and
@@ -587,11 +587,12 @@ struct ClaudeGlobeState: Equatable {
 /// needs a session) and a sub-agent's transcript is being written: sessions
 /// working alone, and a session's own transcript still written after it
 /// finished, give none. Sub-agents make no particle and no flurry. With
-/// `differentiatesWithoutColor`, a working session's bead also has as
-/// followers that session's sub-agents whose transcripts are being written
-/// (the globe draws four at most), in the same violet; a session that needs
-/// you or has finished has none, and neither does one beyond the six places,
-/// which has no bead.
+/// `differentiatesWithoutColor`, a session's particle also has as followers
+/// that session's sub-agents whose transcripts are being written (the globe
+/// draws four at most), in the same violet, whatever the particle is: the
+/// bead while it works, the needs-you particle, the finished ring. So they
+/// stay with the session as its particle changes under the same name. A
+/// session beyond the six places has none, as it has no particle.
 struct ClaudeActivityMapper {
     /// Particles the globe can show at once (its context slots).
     static let visibleParticles = 6
@@ -648,18 +649,20 @@ struct ClaudeActivityMapper {
 
         /// What the globe is given for it, its session having `helpers`
         /// sub-agents at work. Differentiating without color, the needs-you
-        /// particle also ripples, the finished one is a ring, and a bead has
+        /// particle also ripples, the finished one is a ring, and each has
         /// the sub-agents as followers.
         func item(differentiatingWithoutColor shaped: Bool, helpers: Int) -> SnowGlobeContextItem {
+            let followers = shaped && helpers > 0
+                ? SnowGlobeContextItem.Followers(count: helpers, hue: ClaudeLook.helpersHue) : nil
             switch kind {
             case .working:
-                let followers = shaped && helpers > 0
-                    ? SnowGlobeContextItem.Followers(count: helpers, hue: ClaudeLook.helpersHue) : nil
                 return SnowGlobeContextItem(id: name, hue: ClaudeLook.workingHue, form: .bead, followers: followers)
             case .needsYou:
                 return SnowGlobeContextItem(id: name, emphasis: shaped ? .attentionWithRipple : .attention,
-                                            hue: ClaudeLook.needsYouHue)
-            case .finished: return SnowGlobeContextItem(id: name, hue: ClaudeLook.finishedHue, form: shaped ? .ring : .large)
+                                            hue: ClaudeLook.needsYouHue, followers: followers)
+            case .finished:
+                return SnowGlobeContextItem(id: name, hue: ClaudeLook.finishedHue, form: shaped ? .ring : .large,
+                                            followers: followers)
             }
         }
     }
