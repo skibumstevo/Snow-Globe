@@ -317,6 +317,37 @@ final class ClaudeActivityTests: XCTestCase {
         XCTAssertTrue(RecentWrites.isSubagentTranscript("\(project)/session-1/subagents/agent-1.jsonl"))
     }
 
+    /// The sub-agents' transcripts are counted by session, the session
+    /// being the folder directly before the first `subagents` folder on the
+    /// path, however deep below it the transcript lies; all from the same
+    /// look as the other counts, and gone with the window.
+    func testRecentWritesCountTheSubAgentsBySession() {
+        var writes = RecentWrites()
+        let t: TimeInterval = 5_000
+        let project = "/Users/someone/.claude/projects/-Users-someone-app"
+        writes.record(path: "\(project)/session-1.jsonl", at: t)
+        writes.record(path: "\(project)/session-1/subagents/agent-1.jsonl", at: t)
+        writes.record(path: "\(project)/session-1/subagents/agent-2.jsonl", at: t + 5)
+        writes.record(path: "\(project)/session-1/subagents/workflows/run-1/agent-3.jsonl", at: t + 5)
+        writes.record(path: "\(project)/session-2/subagents/agent-1.jsonl", at: t + 5)
+        writes.record(path: "\(project)/session-3/subagents/x/subagents/agent-1.jsonl", at: t + 5)
+        writes.record(path: "\(project)/session-1/subagents/agent-4.meta.json", at: t + 5)   // not a transcript
+        let counts = writes.counts(at: t + 6)
+        XCTAssertEqual(counts.all, 6)
+        XCTAssertEqual(counts.helpers, 5)
+        XCTAssertEqual(counts.helpersBySession, ["session-1": 3, "session-2": 1, "session-3": 1])
+        XCTAssertEqual(writes.counts(at: t + 12).helpersBySession, ["session-1": 2, "session-2": 1, "session-3": 1],
+                       "The window forgot the wrong transcript")
+        XCTAssertEqual(writes.counts(at: t + 16), RecentWrites.Counts())
+
+        XCTAssertEqual(RecentWrites.subagentSession("\(project)/session-1/subagents/agent-1.jsonl"), "session-1")
+        XCTAssertEqual(RecentWrites.subagentSession("\(project)/session-1/subagents/a/b/agent-1.jsonl"), "session-1")
+        XCTAssertNil(RecentWrites.subagentSession("\(project)/session-1.jsonl"), "A session's own transcript")
+        XCTAssertNil(RecentWrites.subagentSession("\(project)/subagents.jsonl"), "A file of that name, not a folder")
+        XCTAssertNil(RecentWrites.subagentSession("subagents/agent-1.jsonl"), "No folder before it")
+        XCTAssertEqual(RecentWrites.subagentSession("/subagents/agent-1.jsonl"), nil)
+    }
+
     /// Stopping the source (switching to Manual) forgets every transcript
     /// path at once, and a callback that arrives after the stop cannot put
     /// one back.
@@ -390,12 +421,15 @@ final class ClaudeActivityTests: XCTestCase {
         watcher.deliver("/scratch/projects/p/session/subagents/agent-2.jsonl")
         XCTAssertEqual(transcripts.counts().all, 3)
         XCTAssertEqual(transcripts.counts().helpers, 2)
+        XCTAssertEqual(transcripts.counts().helpersBySession, ["session": 2])
         clock.advance(5)
         XCTAssertEqual(transcripts.counts().all, 1)
         XCTAssertEqual(transcripts.counts().helpers, 1)
+        XCTAssertEqual(transcripts.counts().helpersBySession, ["session": 1])
         transcripts.stop()
         XCTAssertEqual(transcripts.counts().all, 0)
         XCTAssertEqual(transcripts.counts().helpers, 0, "Stopping kept a sub-agent's transcript")
+        XCTAssertEqual(transcripts.counts().helpersBySession, [:], "Stopping kept a sub-agent's session")
     }
 
     /// A watcher that fails to start is not kept. The watch says
@@ -980,6 +1014,180 @@ final class ClaudeActivityTests: XCTestCase {
         monitor.differentiatesWithoutColor = false
         source.send(snapshot([session("a", .waiting)]))
         XCTAssertEqual(monitor.state.contextItems.map(\.emphasis), [.attention], "Switched off, the next reading still rippled")
+    }
+
+    // MARK: Followers and the wide ripple
+
+    /// A reading with these sessions, and each session's sub-agents at work
+    /// as `helpers` (all of them sub-agents' transcripts being written).
+    private func reading(_ sessions: [ClaudeSession], helpers: [String: Int]) -> ClaudeSnapshot {
+        var reading = snapshot(sessions, writing: sessions.count + helpers.values.reduce(0, +))
+        reading.helpersWriting = helpers.values.reduce(0, +)
+        reading.helpersBySession = helpers
+        return reading
+    }
+
+    private func followers(_ count: Int) -> SnowGlobeContextItem.Followers {
+        SnowGlobeContextItem.Followers(count: count, hue: ClaudeLook.helpersHue)
+    }
+
+    /// With the setting on, a working session's bead has its sub-agents as
+    /// followers in the sub-agents' violet, as many as were counted (the
+    /// globe draws four at most); a session with none has none. Off, no
+    /// bead has any, and a change of the setting shows at the next reading
+    /// on the same beads.
+    func testABeadHasItsSessionsSubAgentsAsFollowersOnlyWithTheSetting() {
+        var mapper = ClaudeActivityMapper()
+        mapper.differentiatesWithoutColor = true
+        let sessions = [session("a", .busy), session("b", .busy), session("c", .busy)]
+        let shaped = mapper.update(reading(sessions, helpers: ["a": 2, "c": 6]), now: start)
+        XCTAssertEqual(shaped.contextItems, [
+            SnowGlobeContextItem(id: "claude-1", hue: ClaudeLook.workingHue, form: .bead, followers: followers(2)),
+            bead("claude-2"),
+            SnowGlobeContextItem(id: "claude-3", hue: ClaudeLook.workingHue, form: .bead, followers: followers(6)),
+        ])
+        XCTAssertEqual(shaped.helpers, 8, "The accent's count changed")
+        XCTAssertNotNil(shaped.accent, "The violet in the rings stays")
+        let fewer = mapper.update(reading(sessions, helpers: ["a": 1]), now: start + 1)
+        XCTAssertEqual(fewer.contextItems.map { $0.followers?.count }, [1, nil, nil])
+
+        mapper.differentiatesWithoutColor = false
+        let plain = mapper.update(reading(sessions, helpers: ["a": 2, "c": 6]), now: start + 2)
+        XCTAssertEqual(plain.contextItems, [bead("claude-1"), bead("claude-2"), bead("claude-3")],
+                       "Switched off, a bead kept its followers or a new name")
+        XCTAssertNotNil(plain.accent)
+        mapper.differentiatesWithoutColor = true
+        let again = mapper.update(reading(sessions, helpers: ["b": 3]), now: start + 3)
+        XCTAssertEqual(again.contextItems.map(\.id), ["claude-1", "claude-2", "claude-3"])
+        XCTAssertEqual(again.contextItems.map { $0.followers?.count }, [nil, 3, nil])
+        XCTAssertEqual(again.flurries, [], "The setting made a flurry")
+    }
+
+    /// Only a bead has followers: they are gone in the reading in which its
+    /// session needs you or finishes, and a session beyond the six places,
+    /// which has no bead, gives none to another. A count for a key that no
+    /// session has is not used.
+    func testOnlyABeadHasFollowers() {
+        var mapper = ClaudeActivityMapper()
+        mapper.differentiatesWithoutColor = true
+        _ = mapper.update(reading([session("a", .busy), session("b", .busy)], helpers: ["a": 2, "b": 1]), now: start)
+        let changed = mapper.update(reading([session("a", .waiting), session("b", .idle)], helpers: ["a": 2, "b": 1]),
+                                    now: start + 1)
+        XCTAssertEqual(changed.contextItems.map(\.id), ["claude-1", "claude-2"], "Precondition: the same particles")
+        XCTAssertEqual(changed.contextItems.map(\.followers), [nil, nil], "A needs-you or finished particle has followers")
+        XCTAssertEqual(changed.helpers, 3, "Precondition: the sub-agents are still counted")
+
+        var crowded = ClaudeActivityMapper()
+        crowded.differentiatesWithoutColor = true
+        let keys = (0..<7).map { "s\($0)" }
+        let seven = crowded.update(reading(keys.map { session($0, .busy) }, helpers: ["s6": 3, "gone": 2, "": 1]), now: start)
+        XCTAssertEqual(seven.contextItems, (1...6).map { bead("claude-\($0)") },
+                       "The seventh session's sub-agents, or a session that is not open, gave a bead followers")
+    }
+
+    /// With the setting on, the newest flurry of a reading carries its one
+    /// wide ripple: from the particle that changed when exactly one did,
+    /// whether it appeared or became the needs-you or the finished one.
+    func testTheNewestFlurryRipplesFromTheOneParticleThatChanged() {
+        var mapper = ClaudeActivityMapper()
+        mapper.differentiatesWithoutColor = true
+        _ = mapper.update(snapshot([session("a", .idle), session("b", .busy)]), now: start)
+        let started = mapper.update(snapshot([session("a", .busy), session("b", .busy)]), now: start + 10)
+        XCTAssertEqual(started.contextItems.map(\.id), ["claude-1", "claude-2"])
+        XCTAssertEqual(started.flurries.map(\.ripple), [.item("claude-2")], "A session that starts work")
+        let asking = mapper.update(snapshot([session("a", .busy), session("b", .waiting)]), now: start + 20)
+        XCTAssertEqual(asking.flurries.map(\.ripple), [.item("claude-1")], "A bead that comes to need you")
+        let done = mapper.update(snapshot([session("a", .idle), session("b", .waiting)]), now: start + 30)
+        XCTAssertEqual(done.flurries.map(\.ripple), [.item("claude-2")], "A bead that finishes")
+        let denied = mapper.update(snapshot([session("a", .idle), session("b", .idle)]), now: start + 40)
+        XCTAssertEqual(denied.flurries.map(\.ripple), [.item("claude-1")], "A needs-you particle that becomes the finished one")
+        let waiting = mapper.update(snapshot([session("a", .idle), session("b", .idle), session("c", .waiting)]), now: start + 50)
+        XCTAssertEqual(waiting.flurries.map(\.ripple), [.item(waiting.contextItems[0].id)], "A session that needs you at once")
+        // The ripple is the flurry's for as long as it is listed.
+        let later = mapper.update(snapshot([session("a", .idle), session("b", .idle), session("c", .waiting)]), now: start + 52)
+        XCTAssertEqual(later.flurries, waiting.flurries)
+    }
+
+    /// Several particles that change in one reading, whether they do the
+    /// same or different things, send one ripple from the middle, with the
+    /// newest flurry only; so does one that changes without a place among
+    /// the six (a seventh session that starts work).
+    func testSeveralChangesOrOneWithoutAPlaceRippleFromTheMiddle() {
+        var mapper = ClaudeActivityMapper()
+        mapper.differentiatesWithoutColor = true
+        _ = mapper.update(snapshot([session("a", .idle), session("b", .idle)]), now: start)
+        let both = mapper.update(snapshot([session("a", .busy), session("b", .busy)]), now: start + 10)
+        XCTAssertEqual(both.flurries.map(\.ripple), [.center], "Two sessions that start work")
+        let kinds = mapper.update(snapshot([session("a", .waiting), session("b", .idle)]), now: start + 20)
+        XCTAssertEqual(kinds.flurries.map(\.hue), [ClaudeLook.finishedHue, ClaudeLook.needsYouHue], "Precondition: two kinds")
+        XCTAssertEqual(kinds.flurries.map(\.ripple), [nil, .center], "One ripple a reading, with the newest flurry")
+
+        var crowded = ClaudeActivityMapper()
+        crowded.differentiatesWithoutColor = true
+        let keys = (0..<7).map { "s\($0)" }
+        _ = crowded.update(snapshot(keys.dropLast().map { session($0, .busy) } + [session("s6", .idle)]), now: start)
+        let seventh = crowded.update(snapshot(keys.map { session($0, .busy) }), now: start + 10)
+        XCTAssertEqual(seventh.contextItems, (1...6).map { bead("claude-\($0)") }, "Precondition: no bead for the seventh")
+        XCTAssertEqual(seventh.flurries.map(\.ripple), [.center])
+    }
+
+    /// No ripple without a flurry: none at the first reading, none for an
+    /// answer (beside a change, the ripple leaves the particle that
+    /// changed), none for a change that says nothing.
+    func testNoFlurryNoRipple() {
+        var mapper = ClaudeActivityMapper()
+        mapper.differentiatesWithoutColor = true
+        let first = mapper.update(snapshot([session("a", .busy), session("b", .waiting), session("c", .idle)]), now: start)
+        XCTAssertEqual(first.flurries, [], "The first reading")
+        let answered = mapper.update(snapshot([session("a", .busy), session("b", .busy), session("c", .idle)]), now: start + 10)
+        XCTAssertEqual(answered.flurries, [], "An answer")
+        let still = mapper.update(snapshot([session("a", .busy), session("b", .busy), session("c", .idle)]), now: start + 20)
+        XCTAssertEqual(still.flurries, [])
+        let both = mapper.update(snapshot([session("a", .waiting), session("b", .busy), session("c", .busy)]), now: start + 30)
+        XCTAssertEqual(both.flurries.map(\.ripple), [nil, .center], "Precondition: two change")
+        let answerAndChange = mapper.update(snapshot([session("a", .busy), session("b", .waiting), session("c", .busy)]),
+                                            now: start + 40)
+        let asking = answerAndChange.contextItems.first { $0.emphasis != .normal }
+        XCTAssertEqual(answerAndChange.flurries.map(\.ripple), [asking.map { .item($0.id) }],
+                       "An answer beside one change took the ripple from it")
+    }
+
+    /// With the setting off the state is what it always was: no item has
+    /// followers and no flurry a ripple, whatever happens; and a flurry
+    /// that rippled loses its ripple once the setting is turned off.
+    func testWithoutTheSettingNothingHasFollowersOrARipple() {
+        var plain = ClaudeActivityMapper()
+        var shaped = ClaudeActivityMapper()
+        shaped.differentiatesWithoutColor = true
+        let readings: [[ClaudeSession]] = [
+            [session("a", .idle), session("b", .busy)],
+            [session("a", .busy), session("b", .busy)],
+            [session("a", .waiting), session("b", .idle), session("c", .busy)],
+            [session("a", .busy), session("b", .busy), session("c", .busy)],
+        ]
+        for (index, sessions) in readings.enumerated() {
+            let helpers = ["a": 1, "b": 4, "c": 9]
+            let off = plain.update(reading(sessions, helpers: helpers), now: start + 2 * Double(index))
+            let on = shaped.update(reading(sessions, helpers: helpers), now: start + 2 * Double(index))
+            XCTAssertTrue(off.contextItems.allSatisfy { $0.followers == nil }, "Reading \(index)")
+            XCTAssertTrue(off.flurries.allSatisfy { $0.ripple == nil }, "Reading \(index)")
+            // The setting's shapes taken away, the rest is the same.
+            var plainShapes = on
+            plainShapes.contextItems = on.contextItems.map { shaped in
+                var item = shaped
+                item.followers = nil
+                if item.emphasis == .attentionWithRipple { item.emphasis = .attention }
+                if item.form == .ring { item.form = .large }
+                return item
+            }
+            plainShapes.flurries = on.flurries.map { var flurry = $0; flurry.ripple = nil; return flurry }
+            XCTAssertEqual(plainShapes, off, "Reading \(index): the setting changed more than the shapes")
+        }
+        XCTAssertTrue(shaped.update(reading(readings[3], helpers: [:]), now: start + 7).flurries.contains { $0.ripple != nil },
+                      "Precondition: a flurry still listed has a ripple")
+        shaped.differentiatesWithoutColor = false
+        XCTAssertTrue(shaped.update(reading(readings[3], helpers: [:]), now: start + 8).flurries.allSatisfy { $0.ripple == nil },
+                      "Switched off, a listed flurry kept its ripple")
     }
 
     // MARK: Settling

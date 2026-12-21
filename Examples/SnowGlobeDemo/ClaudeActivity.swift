@@ -4,9 +4,9 @@
 //
 // It reads Claude's session status files (~/.claude/sessions/*.json) and
 // notes, from file-system events, which transcripts under ~/.claude/projects
-// are being written, and from their paths which are sub-agents', without
-// opening them. It writes nothing under ~/.claude and sends nothing off this
-// Mac. See docs/privacy.md.
+// are being written, and from their paths which are sub-agents' and whose,
+// without opening them. It writes nothing under ~/.claude and sends nothing
+// off this Mac. See docs/privacy.md.
 //
 // These files are Claude's own and may change without notice: every read
 // tolerates what it does not expect, and the summary line says what the
@@ -51,6 +51,9 @@ struct ClaudeSnapshot: Equatable {
     var transcriptsWriting: Int
     /// Of `transcriptsWriting`, those of sub-agents.
     var helpersWriting = 0
+    /// Of `helpersWriting`, how many belong to each session, by the
+    /// session's key (`ClaudeSession.key`). Never shown or logged.
+    var helpersBySession: [String: Int] = [:]
     /// Names of the status files that could not be read or lacked a usable
     /// process id (not shown or logged).
     var unreadableFiles: [String] = []
@@ -203,16 +206,37 @@ struct RecentWrites {
     init(window: TimeInterval = 10) { self.window = window }
 
     /// A transcript is a sub-agent's when a folder of this name is on its
-    /// path. This is Claude's own layout as observed: a session's
-    /// transcript is projects/<project>/<session>.jsonl, its sub-agents' lie
-    /// below projects/<project>/<session>/subagents/. Should Claude change
-    /// it, no transcript counts as a sub-agent's and the globe shows no
-    /// accent; nothing else changes.
+    /// path, and it belongs to the session named by the folder directly
+    /// before the first such folder. This is Claude's own layout as
+    /// observed: a session's transcript is projects/<project>/<session>.jsonl,
+    /// its sub-agents' lie below projects/<project>/<session>/subagents/.
+    /// Should Claude change it, no transcript counts as a sub-agent's: the
+    /// globe shows no accent and no session has followers; nothing else
+    /// changes.
     static let subagentsFolder = "subagents"
 
     /// Whether the transcript at `path` is a sub-agent's, from the path alone.
     static func isSubagentTranscript(_ path: String) -> Bool {
         path.split(separator: "/").dropLast().contains { $0 == subagentsFolder }
+    }
+
+    /// The key of the session whose sub-agent wrote the transcript at
+    /// `path`, from the path alone; nil for a transcript that is not a
+    /// sub-agent's, or one with no folder before `subagents`.
+    static func subagentSession(_ path: String) -> String? {
+        let folders = path.split(separator: "/").dropLast()
+        guard let first = folders.firstIndex(where: { $0 == subagentsFolder }), first > folders.startIndex else { return nil }
+        return String(folders[folders.index(before: first)])
+    }
+
+    /// What was written within the window.
+    struct Counts: Equatable {
+        /// Transcripts, of sessions and sub-agents.
+        var all = 0
+        /// Of `all`, the sub-agents'.
+        var helpers = 0
+        /// Of `helpers`, how many belong to each session, by its key.
+        var helpersBySession: [String: Int] = [:]
     }
 
     mutating func record(path: String, at time: TimeInterval) {
@@ -226,11 +250,17 @@ struct RecentWrites {
         return lastWrite
     }
 
-    /// How many were written within the window, and how many of those are
-    /// sub-agents': both from one look, so that they always belong together.
-    mutating func counts(at now: TimeInterval) -> (all: Int, helpers: Int) {
+    /// How many were written within the window, how many of those are
+    /// sub-agents', and whose: all from one look, so that they always belong
+    /// together.
+    mutating func counts(at now: TimeInterval) -> Counts {
         let written = recent(at: now).keys
-        return (written.count, written.filter(Self.isSubagentTranscript).count)
+        var counts = Counts(all: written.count)
+        for path in written where Self.isSubagentTranscript(path) {
+            counts.helpers += 1
+            if let session = Self.subagentSession(path) { counts.helpersBySession[session, default: 0] += 1 }
+        }
+        return counts
     }
 }
 
@@ -365,9 +395,9 @@ final class WatchedTranscripts {
         }
     }
 
-    /// How many files were written within the window, and how many of those
-    /// are sub-agents' transcripts.
-    func counts() -> (all: Int, helpers: Int) { writes.counts(at: uptime()) }
+    /// How many files were written within the window, how many of those are
+    /// sub-agents' transcripts, and how many of those each session has.
+    func counts() -> RecentWrites.Counts { writes.counts(at: uptime()) }
 
     /// Stop the watcher and forget everything written. The generation
     /// changes first, so no callback queued before this can put a path back.
@@ -440,7 +470,7 @@ final class ClaudeFileSource: ClaudeActivitySource {
         let written = transcripts.counts()
         return ClaudeSnapshot(available: sessions.available, sessions: sessions.sessions,
                               transcriptsWriting: written.all, helpersWriting: written.helpers,
-                              unreadableFiles: sessions.unreadableFiles,
+                              helpersBySession: written.helpersBySession, unreadableFiles: sessions.unreadableFiles,
                               transcriptWatchFailed: transcripts.failed)
     }
 }
@@ -524,11 +554,14 @@ struct ClaudeGlobeState: Equatable {
 ///   places those leave free. A working session without a place keeps its
 ///   bead's name and shows only in the snow until a place is free.
 ///
-/// With `differentiatesWithoutColor`, what a session is doing shows in its
-/// particle's shape as well as its color: the needs-you particle also sends
-/// out a ripple, and the finished one is an open ring. A change of the
-/// setting shows at the next reading, on the same particles under the same
-/// names; it makes no flurry and no breakup.
+/// With `differentiatesWithoutColor`, what the globe says shows in shape as
+/// well as color: the needs-you particle also sends out a ripple, and the
+/// finished one is an open ring; a working session's bead has its
+/// sub-agents as followers (below); and a reading that makes flurries sends
+/// one wide ripple with its newest flurry (below). A change of the setting
+/// shows at the next reading, on the same particles under the same names;
+/// it makes no flurry and no breakup. Without it, no item has followers and
+/// no flurry a ripple.
 ///
 /// A flurry says that something has just happened, by a session's particle:
 /// blue when a session that showed nothing starts work (also one beyond the
@@ -542,6 +575,10 @@ struct ClaudeGlobeState: Equatable {
 /// listed for `SnowGlobeFlurry.duration` from its reading, under a name from
 /// the particles' numbers, and only while the globe is connected. The blue
 /// one is deeper than the others (`ClaudeLook.workingFlurrySaturation`).
+/// With `differentiatesWithoutColor`, the newest flurry of a reading carries
+/// the reading's one wide ripple: from the particle that changed, if exactly
+/// one did (it appeared, or became the needs-you or the finished one) and it
+/// has a place among the six; from the middle of the globe otherwise.
 ///
 /// The accent says how much of the work is sub-agents': of the streams (the
 /// working sessions, or the transcripts being written if there are more),
@@ -549,7 +586,12 @@ struct ClaudeGlobeState: Equatable {
 /// crossing rings. It is given only while the globe is connected (which
 /// needs a session) and a sub-agent's transcript is being written: sessions
 /// working alone, and a session's own transcript still written after it
-/// finished, give none. Sub-agents make no particle and no flurry.
+/// finished, give none. Sub-agents make no particle and no flurry. With
+/// `differentiatesWithoutColor`, a working session's bead also has as
+/// followers that session's sub-agents whose transcripts are being written
+/// (the globe draws four at most), in the same violet; a session that needs
+/// you or has finished has none, and neither does one beyond the six places,
+/// which has no bead.
 struct ClaudeActivityMapper {
     /// Particles the globe can show at once (its context slots).
     static let visibleParticles = 6
@@ -561,8 +603,8 @@ struct ClaudeActivityMapper {
     var committedLinger: TimeInterval = 3
     /// Ticks a status file may fail to read before its session is dropped.
     var unreadableGrace = 3
-    /// Whether the needs-you and finished particles differ in shape as well
-    /// as in color (named after the system's own setting for this).
+    /// Whether what the globe says differs in shape as well as in color
+    /// (named after the system's own setting for this).
     var differentiatesWithoutColor = false
 
     // Times below are monotonic seconds (system uptime in the app).
@@ -604,11 +646,16 @@ struct ClaudeActivityMapper {
             Particle(name: name, kind: kind, since: time)
         }
 
-        /// What the globe is given for it. Differentiating without color,
-        /// the needs-you particle also ripples and the finished one is a ring.
-        func item(differentiatingWithoutColor shaped: Bool) -> SnowGlobeContextItem {
+        /// What the globe is given for it, its session having `helpers`
+        /// sub-agents at work. Differentiating without color, the needs-you
+        /// particle also ripples, the finished one is a ring, and a bead has
+        /// the sub-agents as followers.
+        func item(differentiatingWithoutColor shaped: Bool, helpers: Int) -> SnowGlobeContextItem {
             switch kind {
-            case .working: return SnowGlobeContextItem(id: name, hue: ClaudeLook.workingHue, form: .bead)
+            case .working:
+                let followers = shaped && helpers > 0
+                    ? SnowGlobeContextItem.Followers(count: helpers, hue: ClaudeLook.helpersHue) : nil
+                return SnowGlobeContextItem(id: name, hue: ClaudeLook.workingHue, form: .bead, followers: followers)
             case .needsYou:
                 return SnowGlobeContextItem(id: name, emphasis: shaped ? .attentionWithRipple : .attention,
                                             hue: ClaudeLook.needsYouHue)
@@ -684,7 +731,7 @@ struct ClaudeActivityMapper {
         }
 
         let live = Set(observed.map(\.key))
-        var happened: Set<Event> = []
+        var happened: [(event: Event, particle: String)] = []
         // In the order of the keys, so that names are given in the same order
         // on every run.
         for key in Set(particles.keys).union(seenNow.keys).sorted() {
@@ -693,13 +740,15 @@ struct ClaudeActivityMapper {
         }
         particles = particles.filter { $0.value.kind != .finished || clock - $0.value.since < waitingLimit }
         committed = committed.filter { clock - $0.at < committedLinger }
+        let flurriesBefore = flurries.count
         if readBefore {
-            for event in Event.allCases where happened.contains(event) {
+            for event in Event.allCases where happened.contains(where: { $0.event == event }) {
                 sequence += 1
                 flurries.append((SnowGlobeFlurry(id: "claude-\(sequence)", hue: event.hue, saturation: event.saturation),
                                  clock))
             }
         }
+        let madeFlurries = flurries.count > flurriesBefore
         readBefore = true
         flurries = flurries.filter { clock - $0.at < SnowGlobeFlurry.duration }
         lastSeen = seenNow
@@ -717,9 +766,12 @@ struct ClaudeActivityMapper {
             ? SnowGlobeAccent(hue: ClaudeLook.helpersHue, share: Float(helpers) / Float(streams)) : nil
         // Oldest first, ties by name, so the order is the same on every tick.
         func oldestFirst(_ kind: Particle.Kind) -> [SnowGlobeContextItem] {
-            particles.values.filter { $0.kind == kind }
-                .sorted { ($0.since, $0.name) < ($1.since, $1.name) }
-                .map { $0.item(differentiatingWithoutColor: differentiatesWithoutColor) }
+            particles.filter { $0.value.kind == kind }
+                .sorted { ($0.value.since, $0.value.name) < ($1.value.since, $1.value.name) }
+                .map { key, particle in
+                    particle.item(differentiatingWithoutColor: differentiatesWithoutColor,
+                                  helpers: snapshot.helpersBySession[key] ?? 0)
+                }
         }
         let needs = oldestFirst(.needsYou)
         var done = oldestFirst(.finished)
@@ -727,7 +779,17 @@ struct ClaudeActivityMapper {
             done = Array(done.prefix(max(0, Self.visibleParticles - needs.count)))
         }
         let beads = oldestFirst(.working).prefix(max(0, Self.visibleParticles - needs.count - done.count))
-        let items = needs + done + beads + committed.map(\.item)
+        let placed = needs + done + beads
+        let items = placed + committed.map(\.item)
+        if madeFlurries {
+            let ripple: SnowGlobeFlurry.Ripple
+            if happened.count == 1, let changed = happened.first?.particle, placed.contains(where: { $0.id == changed }) {
+                ripple = .item(changed)
+            } else {
+                ripple = .center
+            }
+            flurries[flurries.count - 1].flurry.ripple = ripple
+        }
 
         var parts: [String] = []
         if sessions == 0 {
@@ -746,11 +808,20 @@ struct ClaudeActivityMapper {
         if present && !connected { summary += " · settled" }
 
         return ClaudeGlobeState(connected: connected, activity: activity, contextItems: connected ? items : [],
-                             flurries: connected ? flurries.map(\.flurry) : [], accent: accent,
+                             flurries: connected ? flurries.map(\.flurry).map(shown) : [], accent: accent,
                              summary: summary, sessions: sessions, working: working, idle: idle,
                              unknownIgnored: ignored, unreadable: unreadable,
                              transcriptsWriting: snapshot.transcriptsWriting, streams: streams, helpers: helpers,
                              finished: finished, needsYou: needsYou)
+    }
+
+    /// `flurry` as the globe is given it: with its ripple only while the
+    /// setting is on, so that switched off nothing differs from before.
+    private func shown(_ flurry: SnowGlobeFlurry) -> SnowGlobeFlurry {
+        guard !differentiatesWithoutColor else { return flurry }
+        var plain = flurry
+        plain.ripple = nil
+        return plain
     }
 
     /// A session's particle after a reading.
@@ -762,34 +833,34 @@ struct ClaudeActivityMapper {
     ///   - last: What its file read at the reading before.
     ///   - live: Whether the session is still there.
     ///   - happened: Given what the change of the particle says has
-    ///     happened, if anything.
-    private mutating func particle(_ particle: Particle?, reading seen: Seen?, previously last: Seen?,
-                                   live: Bool, at clock: TimeInterval, happened: inout Set<Event>) -> Particle? {
+    ///     happened, if anything, with the particle's name.
+    private mutating func particle(_ particle: Particle?, reading seen: Seen?, previously last: Seen?, live: Bool,
+                                   at clock: TimeInterval, happened: inout [(event: Event, particle: String)]) -> Particle? {
         guard let particle else {
+            let kind: Particle.Kind, event: Event
             switch seen {
-            case .busy?, .working?:
-                happened.insert(.startedWork)
-                return newParticle(.working, at: clock)
-            case .waiting?:
-                happened.insert(.needsYou)
-                return newParticle(.needsYou, at: clock)
+            case .busy?, .working?: (kind, event) = (.working, .startedWork)
+            case .waiting?: (kind, event) = (.needsYou, .needsYou)
             case .idle?, nil: return nil
             }
+            let new = newParticle(kind, at: clock)
+            happened.append((event, new.name))
+            return new
         }
         switch (particle.kind, seen) {
         case (.working, .busy?), (.working, .working?), (.needsYou, .waiting?), (.finished, .idle?):
             return particle
         case (.working, .waiting?), (.finished, .waiting?):
-            happened.insert(.needsYou)
+            happened.append((.needsYou, particle.name))
             return particle.becoming(.needsYou, at: clock)
         case (.working, .idle?):
             // Finished only directly after busy itself.
             guard last == .busy else { return nil }
-            happened.insert(.finished)
+            happened.append((.finished, particle.name))
             return particle.becoming(.finished, at: clock)
         case (.needsYou, .idle?):
             // The turn ended without going on (denied, interrupted).
-            happened.insert(.finished)
+            happened.append((.finished, particle.name))
             return particle.becoming(.finished, at: clock)
         case (.needsYou, .busy?), (.needsYou, .working?), (.finished, .busy?), (.finished, .working?):
             // Answered. The globe gives no particle to a name still on one
