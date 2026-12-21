@@ -42,7 +42,7 @@ struct ScreenSaverInstaller {
     /// Where the installed copy is, or would be.
     var installed: URL { folder.appendingPathComponent(Self.bundleName) }
 
-    enum Status: Equatable {
+    enum Status: Equatable, CaseIterable {
         /// This build of the app carries no screen saver.
         case unavailable
         case notInstalled
@@ -263,6 +263,12 @@ struct ScreenSaverLine: Equatable {
         case problem(String)
         /// Why Install cannot be pressed.
         case reason(String)
+    }
+
+    /// Every title the first button can have, each once.
+    static let titles: [String] = ScreenSaverInstaller.Status.allCases.reduce(into: []) { titles, status in
+        let title = ScreenSaverLine(status: status, problem: nil).title
+        if !titles.contains(title) { titles.append(title) }
     }
 
     init(status: ScreenSaverInstaller.Status, problem: String?) {

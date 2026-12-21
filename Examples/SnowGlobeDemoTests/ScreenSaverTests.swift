@@ -1150,20 +1150,6 @@ final class ScreenSaverTests: XCTestCase {
 
     // MARK: Installing it
 
-    /// A stand-in screen saver bundle: just the files the installer looks at.
-    private func makeSaver(at url: URL, principalClass: String? = ScreenSaverInstaller.principalClass,
-                           program: String = "the app's copy") throws {
-        let contents = url.appendingPathComponent("Contents")
-        try files.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
-        try files.createDirectory(at: contents.appendingPathComponent("_CodeSignature"), withIntermediateDirectories: true)
-        var info: [String: Any] = ["CFBundleExecutable": "Snow Globe", "CFBundleVersion": program]
-        if let principalClass { info["NSPrincipalClass"] = principalClass }
-        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-            .write(to: contents.appendingPathComponent("Info.plist"))
-        try Data("program of \(program)".utf8).write(to: contents.appendingPathComponent("MacOS/Snow Globe"))
-        try Data("seal of \(program)".utf8).write(to: contents.appendingPathComponent("_CodeSignature/CodeResources"))
-    }
-
     /// An installer between a scratch "app" and a scratch Screen Savers
     /// folder, whose Trash is a scratch folder too.
     private func installer(bundledProgram: String? = "the app's copy") throws -> (ScreenSaverInstaller, trash: URL) {

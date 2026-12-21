@@ -2,7 +2,7 @@
 // Globe does, what it follows right now, where everything else is (the
 // globe's menu, on a right-click) and what it reads; how to move and size the
 // globe; what the globe shows, with Differentiate without color; and a few
-// options: Open at login and Menu bar icon. It opens by
+// options: Open at login, Menu bar icon and the screen saver. It opens by
 // itself at a first launch, in the middle of the screen with the floating
 // globe to its right; after a quit while it was open, at the page it was on,
 // beside the globe; and from the app's menu at any time.
@@ -159,6 +159,8 @@ struct WelcomePages: View {
     @ObservedObject var login: OpenAtLogin
     /// The app's one choice of where its icon is, shared with the controls.
     @ObservedObject var icons: IconPlaceChoice
+    /// The app's one screen saver, shared with the controls.
+    @ObservedObject var screenSaver: ScreenSaverControlModel
     /// Done: the person closes the welcome.
     let done: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -202,7 +204,7 @@ struct WelcomePages: View {
         case 1: WelcomeWords(model: model, look: look)
         case 2: MoveItSizeIt(look: look)
         case 3: WhatItShows(model: model, login: login, icons: icons, look: look)
-        default: AFewOptions(model: model, login: login, icons: icons, look: look)
+        default: AFewOptions(model: model, login: login, icons: icons, screenSaver: screenSaver, look: look)
         }
     }
 }
@@ -421,13 +423,15 @@ private struct WhatItShows: View {
     }
 }
 
-/// Card 4: Open at login, with the lines that can come under it, and Menu
-/// bar icon. Even with the line on waiting for approval showing, it is
-/// shorter than card 1, so that the window's height stays alone.
+/// Card 4: Open at login, with the lines that can come under it; Menu bar
+/// icon; and the screen saver. Even with every line under its rows showing,
+/// it is shorter than card 1, so that pressing Install or waiting for Open
+/// at login's approval leaves the window's height alone.
 private struct AFewOptions: View {
     @ObservedObject var model: DemoModel
     @ObservedObject var login: OpenAtLogin
     @ObservedObject var icons: IconPlaceChoice
+    let screenSaver: ScreenSaverControlModel
     let look: WelcomeLook
 
     /// The room above each row after the first, in points.
@@ -454,6 +458,7 @@ private struct AFewOptions: View {
             .padding(.top, 14)
             SwitchRow(kind: .menuBarIcon, model: model, login: login, icons: icons, look: look)
                 .padding(.top, AFewOptions.rowGap)
+            WelcomeScreenSaverRow(screenSaver: screenSaver, look: look)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -476,6 +481,86 @@ private struct SwitchRow: View {
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityHint(kind.words)
             if let help = kind.help { toggle.help(help) } else { toggle }
+        }
+    }
+}
+
+/// The screen saver's row on card 4, the room above it included: the
+/// controls' first button (Install, Update, or a gray Installed) beside the
+/// row's words; under them what the controls would say (a problem, or why
+/// Install cannot be pressed) and, while a Snow Globe screen saver is
+/// installed, where to switch it on. Nothing at all where this build carries
+/// no screen saver.
+struct WelcomeScreenSaverRow: View {
+    @ObservedObject var screenSaver: ScreenSaverControlModel
+    let look: WelcomeLook
+
+    static let name = "Screen saver"
+    static let words = "Fills the screen with what the globe shows."
+
+    /// The line under the row while a screen saver is installed.
+    static func whereToChoose(macOS major: Int) -> String {
+        "To use it, choose Snow Globe in \(ScreenSaverInstaller.settingsPath(macOS: major))"
+    }
+
+    var body: some View {
+        if screenSaver.status != .unavailable {
+            let line = ScreenSaverLine(status: screenSaver.status, problem: screenSaver.problem)
+            VStack(alignment: .leading, spacing: 6) {
+                OptionRow(name: Self.name, look: look) {
+                    OptionLine(text: Self.words, look: look)
+                } control: {
+                    WelcomeScreenSaverButton(screenSaver: screenSaver)
+                        .accessibilityHint(Self.words)
+                }
+                switch line.note {
+                case .problem(let problem):
+                    Text(problem).font(.system(size: 11)).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .reason(let reason):
+                    Text(reason).font(.system(size: 11)).foregroundStyle(look.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                case nil:
+                    EmptyView()
+                }
+                if screenSaver.status.isInstalled {
+                    HStack(spacing: 8) {
+                        Text(Self.whereToChoose(macOS: ScreenSaverInstaller.macOS))
+                            .font(.system(size: 11)).foregroundStyle(look.foreground.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open System Settings") { ScreenSaverInstaller.openSystemSettings() }.controlSize(.small)
+                    }
+                }
+            }
+            .padding(.top, AFewOptions.rowGap)
+        }
+    }
+}
+
+/// The controls' first button for the screen saver, as `ScreenSaverLine`
+/// gives it: Install (or Update), small and prominent, which becomes a gray
+/// Installed. It is as wide as its widest title whatever it says, so that the
+/// words beside it never move. Pressing it installs with the look the app
+/// holds, as the menu's Update Screen Saver… does.
+struct WelcomeScreenSaverButton: View {
+    @ObservedObject var screenSaver: ScreenSaverControlModel
+
+    var body: some View {
+        let line = ScreenSaverLine(status: screenSaver.status, problem: screenSaver.problem)
+        ZStack {
+            ForEach(ScreenSaverLine.titles, id: \.self) { title in
+                Button(title) {}.controlSize(.small).hidden()
+            }
+        }
+        .accessibilityHidden(true)
+        .overlay {
+            let button = Button { screenSaver.install(look: screenSaver.look) } label: {
+                Text(line.title).frame(maxWidth: .infinity)
+            }
+            .controlSize(.small)
+            .disabled(!line.isEnabled)
+            .accessibilityLabel("\(WelcomeScreenSaverRow.name), \(line.title)")
+            if line.isEnabled { button.buttonStyle(.borderedProminent) } else { button }
         }
     }
 }
@@ -525,7 +610,7 @@ struct WelcomeWindowContent: View {
 }
 
 /// The welcome's colors: the app's palette, and two of its own.
-private struct WelcomeLook {
+struct WelcomeLook {
     let dark: Bool
     private var palette: Palette { Palette(dark: dark) }
     var background: Color { palette.background }

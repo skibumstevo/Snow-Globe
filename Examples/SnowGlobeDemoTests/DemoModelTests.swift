@@ -210,7 +210,8 @@ final class DemoModelTests: XCTestCase {
         let model = model(.claude, claude: FakeSource(), defaults: defaults, mac: mac)
         let login = OpenAtLogin(item: .standIn)
         let icons = IconPlaceChoice(defaults: defaults)
-        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults), login: login, icons: icons, done: {})
+        let pages = WelcomePages(model: model, pager: WelcomePager(defaults: defaults), login: login, icons: icons,
+                                 screenSaver: .standIn, done: {})
         var host: NSHostingView<WelcomePages>? = NSHostingView(rootView: pages)
         host?.frame = NSRect(origin: .zero, size: host?.fittingSize ?? .zero)
         host?.layoutSubtreeIfNeeded()

@@ -455,6 +455,9 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
     private func openWelcome(at page: Int) {
         let window = welcome ?? makeWelcome()
         welcomePager.open(at: page)
+        // Its screen saver's row says what is installed now: the folder can
+        // change behind the app's back.
+        screenSaver.refresh()
         window.appearance = NSApp.controlsWindow?.appearance
         let globe = NSApp.floatingGlobeWindow.flatMap { panel in
             panel.isVisible ? panel.screen.map { (frame: panel.frame, visibleFrame: $0.visibleFrame) } : nil
@@ -468,7 +471,7 @@ final class SnowGlobeWindowController: NSObject, NSApplicationDelegate, NSWindow
 
     /// The pages, as the welcome's window shows them.
     private func welcomePages(done: @escaping () -> Void) -> WelcomePages {
-        WelcomePages(model: model, pager: welcomePager, login: login, icons: icons, done: done)
+        WelcomePages(model: model, pager: welcomePager, login: login, icons: icons, screenSaver: screenSaver, done: done)
     }
 
     /// The pages' height, for the welcome window's first size. The window

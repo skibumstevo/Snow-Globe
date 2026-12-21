@@ -3,8 +3,9 @@ import XCTest
 @testable import SnowGlobe
 
 /// The welcome: its four cards, the page remembered while it is open, its
-/// switches, its line about what the globe follows, and where its window
-/// opens. Nothing here puts a window on screen or registers a login item.
+/// switches and its screen saver's row, its line about what the globe
+/// follows, and where its window opens. Nothing here puts a window on
+/// screen, registers a login item, or reaches the real Screen Savers folder.
 @MainActor
 final class WelcomeTests: XCTestCase {
     private func model(_ chosen: ActivitySource, claude: FakeSource) -> DemoModel {
@@ -412,11 +413,15 @@ final class WelcomeTests: XCTestCase {
         }
     }
 
-    /// The line under each switch stands on one line beside it: the card's
-    /// width less the 12 points kept between the words and the switch.
-    func testEachRowsWordsAreOneLine() {
+    /// The line under each switch, and the screen saver's, stands on one
+    /// line beside its control: the card's width less the 12 points kept
+    /// between the words and the control.
+    func testEachRowsWordsAreOneLine() throws {
+        let savers = try StandInScreenSavers()
+        defer { savers.remove() }
+        let button = fitted(WelcomeScreenSaverButton(screenSaver: try savers.model()).fixedSize()).width
         let rows: [(words: String, control: CGFloat)] = [WelcomeSwitch.differentiateWithoutColor, .openAtLogin, .menuBarIcon]
-            .map { ($0.words, switchWidth) }
+            .map { ($0.words, switchWidth) } + [(WelcomeScreenSaverRow.words, button)]
         for (words, control) in rows {
             XCTAssertLessThanOrEqual(lineWidth(Text(words).font(.system(size: 11))), cardWidth - 12 - control, words)
         }
@@ -441,31 +446,124 @@ final class WelcomeTests: XCTestCase {
         }
     }
 
+    // MARK: The screen saver's row
+
+    /// The row as card 4 draws it, room above it included, at the card's width.
+    private func rowHeight(_ screenSaver: ScreenSaverControlModel) -> CGFloat {
+        fitted(WelcomeScreenSaverRow(screenSaver: screenSaver, look: WelcomeLook(dark: true)).frame(width: cardWidth)).height
+    }
+
+    private func buttonWidth(_ screenSaver: ScreenSaverControlModel) -> CGFloat {
+        fitted(WelcomeScreenSaverButton(screenSaver: screenSaver).fixedSize()).width
+    }
+
+    /// Install installs, with the look the app holds, and the button then
+    /// reads a gray Installed; the line on where to switch it on appears
+    /// only while a Snow Globe screen saver is installed; a copy of another
+    /// build reads Update; a problem is said under the row. The button has
+    /// one width whatever it says.
+    func testTheScreenSaversRowInstallsAndSaysWhereToSwitchItOn() throws {
+        let savers = try StandInScreenSavers()
+        defer { savers.remove() }
+        let screenSaver = try savers.model()
+        screenSaver.look.scale = 1.3
+        func line() -> ScreenSaverLine { ScreenSaverLine(status: screenSaver.status, problem: screenSaver.problem) }
+        XCTAssertEqual(screenSaver.status, .notInstalled)
+        XCTAssertEqual(line().title, "Install")
+        XCTAssertTrue(line().isEnabled)
+        let before = rowHeight(screenSaver)
+        let width = buttonWidth(screenSaver)
+
+        // What the button does.
+        screenSaver.install(look: screenSaver.look)
+        XCTAssertEqual(screenSaver.status, .installed)
+        XCTAssertNil(screenSaver.problem)
+        XCTAssertEqual(ScreenSaverSettings.read(from: savers.folder.appendingPathComponent("look.json")).scale, 1.3)
+        XCTAssertEqual(line().title, "Installed")
+        XCTAssertFalse(line().isEnabled)
+        let installed = rowHeight(screenSaver)
+        XCTAssertGreaterThan(installed, before + 10, "No line on where to switch it on")
+        XCTAssertEqual(buttonWidth(screenSaver), width, "Installed")
+
+        // A copy of another build: Update, and still where to switch it on.
+        let folder = savers.folder.appendingPathComponent("Library/Screen Savers/\(ScreenSaverInstaller.bundleName)")
+        try FileManager.default.removeItem(at: folder)
+        try makeSaver(at: folder, program: "another build")
+        screenSaver.refresh()
+        XCTAssertEqual(screenSaver.status, .otherBuild)
+        XCTAssertEqual(line().title, "Update")
+        XCTAssertTrue(line().isEnabled)
+        XCTAssertEqual(rowHeight(screenSaver), installed)
+        XCTAssertEqual(buttonWidth(screenSaver), width, "Update")
+
+        // Something else in the way: a gray Install, and the reason under it.
+        try FileManager.default.removeItem(at: folder)
+        try makeSaver(at: folder, principalClass: "SomeoneElsesView", program: "theirs")
+        screenSaver.refresh()
+        XCTAssertEqual(screenSaver.status, .blocked)
+        XCTAssertEqual(line().note, .reason(ScreenSaverInstaller.Status.blocked.detail))
+        XCTAssertGreaterThan(rowHeight(screenSaver), before + 10, "No reason under the row")
+        XCTAssertEqual(buttonWidth(screenSaver), width, "Install, gray")
+        screenSaver.install(look: screenSaver.look)
+        XCTAssertNotNil(screenSaver.problem)
+        XCTAssertEqual(line().note, .problem(try XCTUnwrap(screenSaver.problem)))
+        XCTAssertGreaterThan(rowHeight(screenSaver), before + 10, "No problem under the row")
+
+        XCTAssertEqual(Set(ScreenSaverLine.titles), ["Install", "Update", "Installed"])
+    }
+
+    /// The line names the place for this Mac's macOS, with no full stop
+    /// after the place's own "…".
+    func testTheLineOnWhereToSwitchItOn() {
+        XCTAssertEqual(WelcomeScreenSaverRow.whereToChoose(macOS: 27),
+                       "To use it, choose Snow Globe in System Settings › Wallpaper › Screen Saver…")
+        XCTAssertEqual(WelcomeScreenSaverRow.whereToChoose(macOS: 15), "To use it, choose Snow Globe in System Settings › Screen Saver")
+    }
+
+    /// A build without the screen saver shows no row at all.
+    func testNoRowWithoutAScreenSaverInTheBuild() throws {
+        let savers = try StandInScreenSavers()
+        defer { savers.remove() }
+        let screenSaver = try savers.model(bundling: nil)
+        XCTAssertEqual(screenSaver.status, .unavailable)
+        XCTAssertEqual(rowHeight(screenSaver), 0)
+        XCTAssertEqual(ScreenSaverControlModel.standIn.status, .unavailable)
+    }
+
     // MARK: One height
 
-    private func pages(_ pager: WelcomePager, login: OpenAtLogin, dark: Bool = true, shaped: Bool = false) -> some View {
+    private func pages(_ pager: WelcomePager, login: OpenAtLogin, screenSaver: ScreenSaverControlModel,
+                       dark: Bool = true, shaped: Bool = false) -> some View {
         let model = DemoModel(source: .claude, claude: ClaudeActivityMonitor(source: FakeSource()), defaults: nil, mirror: nil)
         model.differentiatesWithoutColor = shaped
-        return WelcomePages(model: model, pager: pager, login: login, icons: IconPlaceChoice(defaults: nil), done: {})
+        return WelcomePages(model: model, pager: pager, login: login, icons: IconPlaceChoice(defaults: nil),
+                            screenSaver: screenSaver, done: {})
             .environment(\.colorScheme, dark ? .dark : .light)
     }
 
     /// Measured off screen, the four cards are one height and the welcome's
     /// width, in either appearance, with Differentiate without color on or
-    /// off (its key changes words), and with Open at login waiting for
-    /// approval or not: so the window does not jump from card to card, as the
-    /// switch is flipped, or as card 4 grows by the waiting line; that the
-    /// height stays the same shows card 4 never becomes the tallest.
+    /// off (its key changes words), and with card 4 before Install, after
+    /// it, and after it with Open at login waiting for approval: so the
+    /// window does not jump from card to card, as the switch is flipped, or
+    /// as Install is pressed. Card 4 grows by a line in each of those states;
+    /// that the height stays the same shows it never becomes the tallest.
     func testTheCardsAreOneHeight() throws {
+        enum Options: CaseIterable { case beforeInstall, afterInstall, afterInstallWaiting }
         var heights: [CGFloat] = []
         for dark in [true, false] {
             for shaped in [false, true] {
-                for waiting in [false, true] {
+                for options in Options.allCases {
+                    let savers = try StandInScreenSavers()
+                    defer { savers.remove() }
+                    let screenSaver = try savers.model()
                     let pager = WelcomePager(defaults: try scratchDefaults())
                     let fake = FakeLoginItem()
                     let login = OpenAtLogin(item: fake.item, notificationCenter: NotificationCenter())
-                    if waiting { fake.needsApproval = true; login.set(true) }
-                    let host = NSHostingView(rootView: pages(pager, login: login, dark: dark, shaped: shaped))
+                    if options != .beforeInstall { screenSaver.install(look: screenSaver.look) }
+                    if options == .afterInstallWaiting { fake.needsApproval = true; login.set(true) }
+                    XCTAssertEqual(screenSaver.status, options == .beforeInstall ? .notInstalled : .installed)
+                    let host = NSHostingView(rootView: pages(pager, login: login, screenSaver: screenSaver, dark: dark, shaped: shaped))
                     for page in 1...WelcomePager.pageCount {
                         pager.turn(to: page)
                         host.layoutSubtreeIfNeeded()
